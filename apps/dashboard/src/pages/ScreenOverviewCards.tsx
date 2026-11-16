@@ -207,9 +207,11 @@ export function ScreenOverviewCards({
         {[
           screen.platform?.toLowerCase().includes("webos")
             ? "LG webOS"
-            : screen.platform?.toLowerCase().includes("android")
-              ? "Android"
-              : screen.platform,
+            : screen.platform?.toLowerCase().includes("tizen")
+              ? "Samsung Tizen"
+              : screen.platform?.toLowerCase().includes("android")
+                ? "Android"
+                : screen.platform,
           screen.playerVersion && `плеер ${screen.playerVersion}`,
           screen.screenWidth && screen.screenHeight
             ? `${screen.screenWidth}×${screen.screenHeight}`
@@ -287,7 +289,7 @@ function ScreenServiceInfoCard({ screenId }: { screenId: string }) {
         <p className="screen-card__placeholder">
           {report.isLoading
             ? "Загрузка…"
-            : "Панель ещё не присылала данные. Их отправляет плеер LG webOS 0.5.1 и новее раз в 15 секунд, пока панель на связи."}
+            : "Панель ещё не присылала данные. Их отправляет плеер для LG webOS и Samsung Tizen версии 0.5.1 и новее раз в 15 секунд, пока панель на связи."}
         </p>
       )}
     </section>

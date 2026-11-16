@@ -1,9 +1,13 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.5.1";
-  var VERSION_CODE = 13;
+  var VERSION = "0.5.2";
+  var VERSION_CODE = 14;
   var STORE = "tilecast.webos.";
+  // The same player runs on LG webOS and, through URL Launcher, on Samsung
+  // Tizen signage panels.
+  var IS_TIZEN = /Tizen/i.test(navigator.userAgent || "");
+  var PLATFORM_LABEL = IS_TIZEN ? "Samsung Tizen" : "webOS";
   // Media is kept in memory between playlist cycles so a loop does not
   // download every item again. Items on screen are never evicted.
   var MEDIA_CACHE_BYTES = 384 * 1024 * 1024;
@@ -159,7 +163,7 @@
     clearPlayback();
     state.mode = "setup";
     stage.innerHTML = '<div class="center"><section class="panel">' +
-      '<div class="brand">LSR signage webOS</div><h1>Подключение к серверу</h1>' +
+      '<div class="brand">LSR signage ' + PLATFORM_LABEL + '</div><h1>Подключение к серверу</h1>' +
       '<p>Введите публичный адрес LSR signage, доступный с телевизора.</p>' +
       '<form class="server-form" id="server-form"><input id="server-url" type="url" inputmode="url" placeholder="https://tilecast.example.com" value="' + escapeHtml(state.serverUrl) + '"><button type="submit">Подключить</button></form>' +
       (message ? '<p class="error">' + escapeHtml(message) + '</p>' : '') +
@@ -181,7 +185,7 @@
     clearPlayback();
     state.mode = "pairing";
     stage.innerHTML = '<div class="center"><section class="panel">' +
-      '<div class="brand">LSR signage webOS</div><h1>Привязка экрана</h1>' +
+      '<div class="brand">LSR signage ' + PLATFORM_LABEL + '</div><h1>Привязка экрана</h1>' +
       '<p>Откройте адрес в браузере и подтвердите телевизор:</p>' +
       '<p class="url">' + escapeHtml(session.approvalUrl) + '</p>' +
       '<div class="code">' + escapeHtml(session.code) + '</div>' +
@@ -193,16 +197,18 @@
     clearPlayback();
     state.messageTitle = title;
     state.messageText = message;
-    stage.innerHTML = '<div class="center"><section class="panel"><div class="brand">LSR signage webOS</div><h1>' +
+    stage.innerHTML = '<div class="center"><section class="panel"><div class="brand">LSR signage ' + PLATFORM_LABEL + '</div><h1>' +
       escapeHtml(title) + '</h1><p>' + escapeHtml(message) + '</p></section></div>';
   }
 
   function metadata() {
-    var platform = window.webOSSystem ? "LG webOS TV" : navigator.platform;
+    var tizenVersion = (/Tizen ([\d.]+)/i.exec(navigator.userAgent || "") || [])[1];
+    var platform = IS_TIZEN ? "Samsung Tizen" + (tizenVersion ? " " + tizenVersion : "") :
+      window.webOSSystem ? "LG webOS TV" : navigator.platform;
     return {
       playerInstallationId: state.installationId,
-      platform: "webos",
-      manufacturer: "LG",
+      platform: IS_TIZEN ? "tizen" : "webos",
+      manufacturer: IS_TIZEN ? "Samsung" : "LG",
       model: String(platform || "webOS TV").slice(0, 120),
       androidVersion: String(navigator.userAgent || "webOS").slice(0, 120),
       playerVersion: VERSION,
@@ -319,6 +325,7 @@
       state.lastError = null;
       pruneMedia(manifest);
       syncDisk(manifest);
+      syncIdb(manifest);
       activateManifest(manifest);
     }).catch(function (error) {
       state.lastError = error.message;
@@ -460,6 +467,15 @@
         var cached = media.entries[mediaKey(asset)];
         if (cached && cached.url && cached.pins === 0) dropMedia(cached);
         return disk.base + name;
+      }
+      if (idbPlayable(name)) {
+        return idbUrl(name).then(function (url) {
+          var held = media.entries[mediaKey(asset)];
+          if (held && held.url && held.pins === 0) dropMedia(held);
+          return url;
+        }, function () {
+          return loadMediaInMemory(asset);
+        });
       }
       return loadMediaInMemory(asset);
     });
@@ -647,8 +663,23 @@
 
   // Waits for the first storage check, but never holds playback for long.
   function diskWhenReady() {
-    if (!disk.ready) return Promise.resolve();
-    return Promise.race([disk.ready, delay(20000)]);
+    if (!storageInit) return Promise.resolve();
+    return Promise.race([storageInit, delay(20000)]);
+  }
+
+  // The LG storage service is tried first; IndexedDB serves every panel
+  // without it.
+  var storageInit = null;
+
+  function storageReady() {
+    return storageInit || Promise.resolve();
+  }
+
+  function initStorage() {
+    storageInit = initDisk().then(function () {
+      if (!diskInUse()) return initIdb();
+    });
+    return storageInit;
   }
 
   function initDisk() {
@@ -813,7 +844,12 @@
       disk.error = error.message;
     }).then(function () {
       disk.busy = null;
-      if (disk.playback !== "failed") pumpDisk();
+      if (disk.playback !== "failed") return pumpDisk();
+      // The panel stores files but cannot play them back: browser storage
+      // takes over.
+      if (idb.state === "unknown") {
+        initIdb().then(function () { if (state.manifest) syncIdb(state.manifest); });
+      }
     });
   }
 
@@ -822,6 +858,235 @@
     if (!disk.base || !url || url.indexOf(disk.base) !== 0) return;
     removeDiskFile(url.slice(disk.base.length));
     if (state.manifest) syncDisk(state.manifest);
+  }
+
+  // ---- Browser storage on disk (IndexedDB) -----------------------------------
+  // Panels without the LG storage service (a Samsung panel opening the player
+  // through URL Launcher, a consumer LG TV) keep files in IndexedDB, which the
+  // browser holds on the panel's flash, so content survives reboots and
+  // outages. Files are fetched in ranges and stored as separate chunks: a
+  // large video never has to fit in memory, and an interrupted download
+  // resumes where it stopped. The stored chunks are joined into one blob for
+  // playback; the browser reads it from disk as the video plays.
+
+  var IDB_NAME = "lsr-media";
+  var IDB_CHUNK_BYTES = 8 * 1024 * 1024;
+  var idb = {
+    db: null, state: "unknown", files: {}, partial: {}, mime: {}, urls: {}, usedBytes: 0,
+    queue: [], queued: {}, busy: null, error: null, full: false
+  };
+
+  function idbRequest(request) {
+    return new Promise(function (resolve, reject) {
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = function () { reject(request.error || new Error("indexeddb_failed")); };
+    });
+  }
+
+  function idbTransaction(stores, mode, work) {
+    return new Promise(function (resolve, reject) {
+      var tx = idb.db.transaction(stores, mode);
+      var result;
+      tx.oncomplete = function () { resolve(result); };
+      tx.onerror = function () { reject(tx.error || new Error("indexeddb_failed")); };
+      tx.onabort = function () { reject(tx.error || new Error("indexeddb_aborted")); };
+      result = work(tx);
+    });
+  }
+
+  function chunkKey(name, index) {
+    return name + "#" + index;
+  }
+
+  function initIdb() {
+    if (!window.indexedDB) {
+      idb.state = "unavailable";
+      idb.error = "браузер панели не поддерживает IndexedDB";
+      return Promise.resolve();
+    }
+    idb.state = "checking";
+    var open = window.indexedDB.open(IDB_NAME, 1);
+    open.onupgradeneeded = function () {
+      var db = open.result;
+      if (!db.objectStoreNames.contains("files")) db.createObjectStore("files", { keyPath: "name" });
+      if (!db.objectStoreNames.contains("chunks")) db.createObjectStore("chunks");
+    };
+    return idbRequest(open).then(function (db) {
+      idb.db = db;
+      return idbTransaction(["files"], "readonly", function (tx) {
+        var records = [];
+        tx.objectStore("files").openCursor().onsuccess = function (event) {
+          var cursor = event.target.result;
+          if (!cursor) return;
+          records.push(cursor.value);
+          cursor.continue();
+        };
+        return records;
+      });
+    }).then(function (records) {
+      records.forEach(function (record) {
+        idb.mime[record.name] = record.mime || "";
+        if (record.complete) idb.files[record.name] = record.size;
+        else idb.partial[record.name] = record;
+      });
+      updateIdbUsage();
+      idb.state = "ready";
+    }).catch(function (error) {
+      idb.state = "unavailable";
+      idb.error = error.message || String(error);
+    });
+  }
+
+  function idbInUse() {
+    return idb.state === "ready" && !diskInUse();
+  }
+
+  function idbPlayable(name) {
+    return idbInUse() && idb.files[name] != null;
+  }
+
+  function updateIdbUsage() {
+    var used = 0;
+    Object.keys(idb.files).forEach(function (name) { used += idb.files[name]; });
+    Object.keys(idb.partial).forEach(function (name) { used += idb.partial[name].received || 0; });
+    idb.usedBytes = used;
+  }
+
+  // One object URL per stored file, reused while the file is kept.
+  function idbUrl(name) {
+    if (idb.urls[name]) return Promise.resolve(idb.urls[name]);
+    var count = Math.ceil(idb.files[name] / IDB_CHUNK_BYTES);
+    return idbTransaction(["chunks"], "readonly", function (tx) {
+      var parts = new Array(count);
+      var store = tx.objectStore("chunks");
+      for (var i = 0; i < count; i++) {
+        (function (index) {
+          store.get(chunkKey(name, index)).onsuccess = function (event) { parts[index] = event.target.result; };
+        })(i);
+      }
+      return parts;
+    }).then(function (parts) {
+      for (var i = 0; i < parts.length; i++) {
+        if (!parts[i]) {
+          removeIdbFile(name);
+          throw new Error("idb_chunk_missing");
+        }
+      }
+      idb.urls[name] = URL.createObjectURL(new Blob(parts, { type: idb.mime[name] || "" }));
+      return idb.urls[name];
+    });
+  }
+
+  function removeIdbFile(name) {
+    var size = idb.files[name] != null ? idb.files[name] : (idb.partial[name] && idb.partial[name].received) || 0;
+    if (idb.urls[name]) URL.revokeObjectURL(idb.urls[name]);
+    delete idb.urls[name];
+    delete idb.files[name];
+    delete idb.partial[name];
+    updateIdbUsage();
+    if (!idb.db) return Promise.resolve();
+    var count = Math.ceil(size / IDB_CHUNK_BYTES) + 1;
+    return idbTransaction(["files", "chunks"], "readwrite", function (tx) {
+      tx.objectStore("files").delete(name);
+      for (var i = 0; i < count; i++) tx.objectStore("chunks").delete(chunkKey(name, i));
+    }).catch(function () { /* Removed with the next manifest. */ });
+  }
+
+  function syncIdb(manifest) {
+    storageReady().then(function () {
+      if (!idbInUse()) return;
+      var wanted = {};
+      (manifest.assets || []).forEach(function (asset) {
+        if (!diskStorable(asset)) return;
+        var name = diskName(asset);
+        wanted[name] = true;
+        if (idb.files[name] == null && !idb.queued[name]) {
+          idb.queued[name] = true;
+          idb.queue.push(asset);
+        }
+      });
+      var playing = state.currentItem && state.currentItem.assetId;
+      Object.keys(idb.files).concat(Object.keys(idb.partial)).forEach(function (name) {
+        if (wanted[name]) return;
+        if (playing && name.indexOf(DISK_PREFIX + playing + "-") === 0) return;
+        removeIdbFile(name);
+      });
+      // Space freed by removed files is worth another try.
+      idb.full = false;
+      pumpIdb();
+    });
+  }
+
+  function pumpIdb() {
+    if (idb.busy || idb.full || !idb.queue.length || !state.credential) return;
+    var asset = idb.queue.shift();
+    var name = diskName(asset);
+    delete idb.queued[name];
+    if (idb.files[name] != null) return pumpIdb();
+    var size = Number(asset.fileSize) || 0;
+    if (!size) return pumpIdb();
+    var record = idb.partial[name] || { name: name, size: size, mime: asset.mimeType || "", received: 0, complete: false };
+    // A file replaced on the server under the same name starts over.
+    if (record.size !== size) record = { name: name, size: size, mime: asset.mimeType || "", received: 0, complete: false };
+    idb.partial[name] = record;
+    idb.mime[name] = record.mime;
+    idb.busy = { name: name, total: size, loaded: record.received, startedAt: Date.now() };
+    var path = asset.downloadPath;
+    var url = /^https?:\/\//i.test(path) ? path : state.serverUrl + path;
+    var next = function () {
+      if (record.received >= size) return finishIdbFile(record);
+      var index = Math.floor(record.received / IDB_CHUNK_BYTES);
+      var start = index * IDB_CHUNK_BYTES;
+      var end = Math.min(size, start + IDB_CHUNK_BYTES) - 1;
+      return fetch(url, {
+        headers: { Authorization: "Bearer " + state.credential.deviceCredential, Range: "bytes=" + start + "-" + end },
+        cache: "no-store"
+      }).then(function (response) {
+        if (response.status !== 206 && !(response.status === 200 && start === 0 && end === size - 1)) {
+          var error = new Error("Сервер не отдал часть файла: HTTP " + response.status);
+          error.status = response.status;
+          throw error;
+        }
+        state.lastServerContactAt = Date.now();
+        return response.blob();
+      }).then(function (chunk) {
+        if (chunk.size !== end - start + 1) throw new Error("Часть файла пришла не целиком");
+        record.received = end + 1;
+        return idbTransaction(["files", "chunks"], "readwrite", function (tx) {
+          tx.objectStore("chunks").put(chunk, chunkKey(name, index));
+          tx.objectStore("files").put(record);
+        });
+      }).then(function () {
+        idb.busy.loaded = record.received;
+        updateIdbUsage();
+        return next();
+      });
+    };
+    next().then(function () {
+      idb.error = null;
+    }, function (error) {
+      if (error && error.name === "QuotaExceededError") {
+        idb.full = true;
+        idb.error = "в памяти браузера панели больше нет места (занято " + formatBytes(idb.usedBytes) + ")";
+      } else {
+        // Tried again with the next manifest sync, from where it stopped.
+        idb.error = error && error.message || String(error);
+      }
+    }).then(function () {
+      idb.busy = null;
+      pumpIdb();
+    });
+  }
+
+  function finishIdbFile(record) {
+    record.complete = true;
+    return idbTransaction(["files"], "readwrite", function (tx) {
+      tx.objectStore("files").put(record);
+    }).then(function () {
+      delete idb.partial[record.name];
+      idb.files[record.name] = record.size;
+      updateIdbUsage();
+    });
   }
 
   // ---- Playback ----------------------------------------------------------
@@ -1631,8 +1896,10 @@
       downloadQueueCount: download ? download.count : 0,
       downloadedBytes: download ? download.loaded : 0,
       requiredBytes: download ? download.total : 0,
-      cacheUsedBytes: media.bytes + (diskInUse() ? disk.usedBytes : 0),
-      cacheLimitBytes: diskInUse() ? disk.usedBytes + Math.max(0, disk.freeBytes - DISK_RESERVE_BYTES) : MEDIA_CACHE_BYTES
+      cacheUsedBytes: media.bytes + (diskInUse() ? disk.usedBytes : idbInUse() ? idb.usedBytes : 0),
+      // The browser does not tell an insecure page its storage quota.
+      cacheLimitBytes: diskInUse() ? disk.usedBytes + Math.max(0, disk.freeBytes - DISK_RESERVE_BYTES) :
+        idbInUse() ? undefined : MEDIA_CACHE_BYTES
     }, {}, false).then(function () {
       // The round trip doubles as the latency shown in the service overlay,
       // so the figure is known even when nobody opened it on the panel.
@@ -1673,7 +1940,7 @@
       localStorage.setItem(STORE + "installationId", state.installationId);
     }
     if (!state.serverUrl) return showSetup("");
-    if (!disk.ready) initDisk();
+    if (!storageInit) initStorage();
     if (state.credential && state.credential.serverUrl !== state.serverUrl) resetEnrollment();
     if (state.credential) runPaired(); else beginPairing();
   }
@@ -1767,7 +2034,7 @@
     var lines = [];
     var credential = state.credential || {};
     var host = (/^https?:\/\/([^\/:]+)/i.exec(state.serverUrl || "") || [])[1] || "—";
-    lines.push("Экран: " + (credential.screenName || "не привязан") + " · LSR signage webOS " + VERSION);
+    lines.push("Экран: " + (credential.screenName || "не привязан") + " · LSR signage " + PLATFORM_LABEL + " " + VERSION);
     var contactAge = state.lastServerContactAt ? Date.now() - state.lastServerContactAt : Infinity;
     lines.push("Сервер: " + host + " · " + (contactAge < 45000 ? "на связи" : "нет связи" + (isFinite(contactAge) ? " " + formatDuration(contactAge) : "")));
     var download = activeDownload();
@@ -1784,14 +2051,24 @@
     lines.push("Следующая смена: " + nextChangeText());
     if (diskInUse()) {
       lines.push("Накопитель панели: " + formatBytes(disk.usedBytes) + " · файлов " + Object.keys(disk.files).length + " · свободно " + formatBytes(disk.freeBytes));
-    } else {
+    } else if (idbInUse()) {
+      lines.push("Хранилище браузера панели: " + formatBytes(idb.usedBytes) + " · файлов " + Object.keys(idb.files).length +
+        (idb.full ? " · места больше нет" : ""));
+    } else if (!IS_TIZEN) {
       lines.push("Накопитель панели: " + diskStateLabel());
+    } else {
+      lines.push("Хранилище браузера панели: " + (idb.state === "unavailable" ? "недоступно (" + idb.error + ")" : "проверка…"));
     }
+    if (idb.busy) {
+      lines.push("Сохранение в хранилище: " + formatBytes(idb.busy.loaded) + " из " + formatBytes(idb.busy.total) +
+        (idb.queue.length ? " · в очереди " + idb.queue.length : ""));
+    }
+    if (idb.error && idbInUse()) lines.push("Хранилище: " + idb.error);
     if (disk.busy) {
       lines.push("Сохранение на накопитель: " + (disk.busy.total ? formatBytes(disk.busy.total) + " · " : "") +
         Math.round((Date.now() - disk.busy.startedAt) / 1000) + " с" + (disk.queue.length ? " · в очереди " + disk.queue.length : ""));
     }
-    if (disk.error) lines.push("Накопитель: " + disk.error);
+    if (disk.error && !IS_TIZEN) lines.push("Накопитель: " + disk.error);
     lines.push("Память плеера: " + formatBytes(media.bytes) + " из " + formatBytes(MEDIA_CACHE_BYTES));
     if (download) {
       var percent = download.total ? Math.min(100, Math.round(download.loaded * 100 / download.total)) : 0;
