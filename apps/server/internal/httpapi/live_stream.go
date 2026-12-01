@@ -13,6 +13,20 @@ import (
 
 const liveStreamBoundary = "tilecastframe"
 
+// liveStreamWriteWindow bounds each frame write. The server-wide write
+// timeout (30 seconds for the whole response) used to cut every live stream
+// after half a minute and leave Studio frozen on the last frame; the stream
+// now has no total limit, only this per-write one, so a viewer that stops
+// reading is still disconnected.
+const liveStreamWriteWindow = 30 * time.Second
+
+// allowLongResponse lifts the server-wide write timeout for a response that
+// legitimately takes longer than 30 seconds: a large video sent to a player
+// on a slow branch-office link, a backup archive, a player release.
+func allowLongResponse(w http.ResponseWriter, d time.Duration) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d))
+}
+
 func (s *server) startLiveStream(w http.ResponseWriter, r *http.Request) {
 	screenID, ok := urlUUID(w, r, "id")
 	if !ok {
@@ -108,6 +122,8 @@ func (s *server) watchLiveStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary="+liveStreamBoundary)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Accel-Buffering", "no")
+	controller := http.NewResponseController(w)
+	_ = controller.SetWriteDeadline(time.Now().Add(liveStreamWriteWindow))
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
@@ -125,6 +141,7 @@ func (s *server) watchLiveStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case frame := <-frames:
+			_ = controller.SetWriteDeadline(time.Now().Add(liveStreamWriteWindow))
 			if _, err := fmt.Fprintf(w,
 				"--%s\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\nX-Tilecast-Captured-At: %s\r\n\r\n",
 				liveStreamBoundary, len(frame.JPEG), frame.CapturedAt.Format(time.RFC3339Nano)); err != nil {

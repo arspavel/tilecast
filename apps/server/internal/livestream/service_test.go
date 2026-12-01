@@ -111,3 +111,87 @@ func TestExpiredSessionStopsSubscribers(t *testing.T) {
 		t.Fatal("expired session did not stop subscribers")
 	}
 }
+
+// A second Studio window joins the running stream instead of replacing it;
+// the stream stops only when the last viewer leaves.
+func TestViewersShareOneSession(t *testing.T) {
+	service := NewService(nil)
+	now := time.Now().UTC()
+	service.now = func() time.Time { return now }
+	screenID := uuid.New()
+
+	first := service.Start(screenID)
+	_, done, cancel, err := service.Subscribe(screenID, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	second := service.Start(screenID)
+	if second.ID != first.ID || second.Viewers != 2 {
+		t.Fatalf("second viewer got %+v, want session %s with 2 viewers", second, first.ID)
+	}
+	if err := service.End(screenID, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		t.Fatal("one viewer leaving stopped the stream for the other")
+	default:
+	}
+	if current := service.Current(screenID); !current.Active || current.Viewers != 1 {
+		t.Fatalf("after one viewer left: %+v", current)
+	}
+	if err := service.End(screenID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	default:
+		t.Fatal("the last viewer leaving did not stop the stream")
+	}
+}
+
+// A viewer that subscribes after frames were sent sees the newest one at once.
+func TestLateSubscriberReceivesLatestFrame(t *testing.T) {
+	service := NewService(nil)
+	now := time.Now().UTC()
+	service.now = func() time.Time { return now }
+	screenID := uuid.New()
+	session := service.Start(screenID)
+	frame := Frame{CapturedAt: now, Width: 320, Height: 180, JPEG: []byte{0xff, 0xd8, 7, 0xff, 0xd9}}
+	if err := service.Publish(screenID, session.ID, frame); err != nil {
+		t.Fatal(err)
+	}
+	frames, _, cancel, err := service.Subscribe(screenID, session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	select {
+	case received := <-frames:
+		if received.JPEG[2] != 7 {
+			t.Fatalf("received %v", received.JPEG)
+		}
+	default:
+		t.Fatal("late subscriber did not receive the latest frame")
+	}
+	if current := service.Current(screenID); current.LastFrameAt == nil || !current.LastFrameAt.Equal(now) {
+		t.Fatalf("lastFrameAt = %v", current.LastFrameAt)
+	}
+
+	// A frame the player sent long ago is not replayed as if it were live.
+	now = now.Add(replayLatestFrameWithin + time.Second)
+	if _, err := service.Renew(screenID, session.ID); err != nil {
+		t.Fatal(err)
+	}
+	stale, _, cancelStale, err := service.Subscribe(screenID, session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancelStale()
+	select {
+	case received := <-stale:
+		t.Fatalf("stale frame replayed: %v", received.JPEG)
+	default:
+	}
+}

@@ -7,6 +7,10 @@ export type LiveStreamSession = {
   maxWidth: number;
   maxHeight: number;
   maxFrameBytes: number;
+  /** When the player last delivered a frame for this session. */
+  lastFrameAt?: string;
+  /** Studio windows watching this screen right now. */
+  viewers?: number;
 };
 
 type Envelope<T> = { data: T };
@@ -30,7 +34,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     } catch {
       // Preserve the bounded HTTP fallback for proxy-generated responses.
     }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
   if (!body) return undefined as T;
   return (JSON.parse(body) as Envelope<T>).data;

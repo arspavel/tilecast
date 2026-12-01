@@ -98,6 +98,7 @@ func (s *server) downloadPlayerRelease(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", `"sha256-`+hash+`"`)
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	allowLongResponse(w, time.Hour)
 	http.ServeContent(w, r, filename, time.Time{}, ioSection{file, size})
 }
 
@@ -831,6 +832,7 @@ func (s *server) playerUpdateArtifact(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", `"sha256-`+hash+`"`)
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	allowLongResponse(w, time.Hour)
 	http.ServeContent(w, r, filename, time.Time{}, ioSection{file, size})
 }
 

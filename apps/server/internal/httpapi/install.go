@@ -250,5 +250,6 @@ func (s *server) installableLinuxArtifact(w http.ResponseWriter, r *http.Request
 	w.Header().Set("ETag", `"sha256-`+release.SHA256+`"`)
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Disposition", `attachment; filename="tilecast-player.AppImage"`)
+	allowLongResponse(w, time.Hour)
 	http.ServeContent(w, r, "tilecast-player.AppImage", time.Time{}, ioSection{file, release.SizeBytes})
 }

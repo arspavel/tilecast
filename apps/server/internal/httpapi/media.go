@@ -756,6 +756,7 @@ func serveDelivery(w http.ResponseWriter, r *http.Request, d media.Delivery) {
 		return
 	}
 	defer file.Close()
+	allowLongResponse(w, 2*time.Hour)
 	w.Header().Set("Content-Type", d.MIMEType)
 	w.Header().Set("Content-Disposition", "inline")
 	w.Header().Set("Accept-Ranges", "bytes")

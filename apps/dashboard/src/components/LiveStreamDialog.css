@@ -20,6 +20,11 @@
   object-fit: contain;
 }
 
+.live-stream-dialog__viewer > img.live-stream-dialog__image--stale {
+  opacity: 0.6;
+  filter: grayscale(0.4);
+}
+
 .live-stream-dialog__waiting {
   position: absolute;
   inset: 0;
@@ -56,6 +61,10 @@
 
 .live-stream-dialog__live svg {
   color: #ff5d5d;
+}
+
+.live-stream-dialog__live--waiting svg {
+  color: #f5c451;
 }
 
 .live-stream-dialog__details {

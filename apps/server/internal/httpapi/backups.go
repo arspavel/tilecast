@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -206,6 +207,7 @@ func (s *server) downloadBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+archive.FileName+`"`)
 	w.Header().Set("Content-Type", "application/x-tar")
+	allowLongResponse(w, 2*time.Hour)
 	http.ServeFile(w, r, s.backups.ArchivePath(archive))
 }
 

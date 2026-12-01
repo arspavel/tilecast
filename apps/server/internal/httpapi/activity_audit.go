@@ -252,6 +252,9 @@ func (w *auditStatusWriter) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
+// Unwrap lets http.ResponseController reach the connection underneath.
+func (w *auditStatusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (w *auditStatusWriter) Write(value []byte) (int, error) {
 	if w.status == 0 {
 		w.status = http.StatusOK

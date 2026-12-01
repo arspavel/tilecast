@@ -118,7 +118,13 @@ export function LivePreviewPanel({ screenId }: { screenId: string }) {
           <Button
             compact
             onClick={() => setWatchingLive(true)}
-            disabled={screen.data?.status !== "online" || !csrfToken}
+            // A screen with an unsteady connection may still stream; only a
+            // screen that is gone for certain cannot.
+            disabled={
+              !csrfToken ||
+              !screen.data ||
+              ["offline", "disabled", "revoked"].includes(screen.data.status)
+            }
           >
             <Video size={15} aria-hidden="true" />
             Watch live
@@ -188,6 +194,8 @@ export function LivePreviewPanel({ screenId }: { screenId: string }) {
           screenName={screen.data?.name ?? "Screen"}
           csrfToken={csrfToken}
           onClose={() => setWatchingLive(false)}
+          fallbackImageUrl={imageUrl}
+          fallbackCapturedAt={preview.data?.capturedAt}
         />
       )}
     </aside>

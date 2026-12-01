@@ -18,6 +18,9 @@ const (
 	MaxWidth      = 640
 	MaxHeight     = 360
 	frameHeader   = 33
+	// replayLatestFrameWithin is how fresh the newest frame must be to be
+	// shown to a viewer who just subscribed.
+	replayLatestFrameWithin = 5 * time.Second
 )
 
 var (
@@ -40,6 +43,12 @@ type Session struct {
 	MaxWidth            int       `json:"maxWidth"`
 	MaxHeight           int       `json:"maxHeight"`
 	MaxFrameBytes       int       `json:"maxFrameBytes"`
+	// LastFrameAt is when the player last delivered a frame for this session.
+	// Studio uses it to tell "the player is slow to start" from "the player
+	// sends nothing", and to keep showing a picture while it reconnects.
+	LastFrameAt *time.Time `json:"lastFrameAt,omitempty"`
+	// Viewers counts Studio windows watching this screen right now.
+	Viewers int `json:"viewers,omitempty"`
 }
 
 type Frame struct {
@@ -53,6 +62,12 @@ type activeSession struct {
 	Session
 	done        chan struct{}
 	subscribers map[chan Frame]struct{}
+	// last is the newest frame, handed to a viewer the moment it subscribes
+	// (a second Studio window, or one reconnecting after a network blip)
+	// instead of leaving it on "Connecting" until the next capture. Only a
+	// recent one is handed over, so an old picture never passes for live.
+	last   *Frame
+	lastAt time.Time
 }
 
 type Service struct {
@@ -70,11 +85,20 @@ func NewService(notifier Notifier) *Service {
 	}
 }
 
+// Start joins the screen's live stream, starting one when none is running.
+// Several Studio windows may watch the same screen: they share one session,
+// so a second viewer no longer cuts off the first. The session ends when the
+// last viewer leaves or nobody renews the lease.
 func (s *Service) Start(screenID uuid.UUID) Session {
 	now := s.now().UTC()
 	s.mu.Lock()
-	if previous := s.sessions[screenID]; previous != nil {
-		close(previous.done)
+	if current := s.activeLocked(screenID); current != nil {
+		current.Viewers++
+		current.ExpiresAt = now.Add(LeaseDuration)
+		result := current.Session
+		s.mu.Unlock()
+		s.notify(screenID)
+		return result
 	}
 	active := &activeSession{
 		Session: Session{
@@ -86,6 +110,7 @@ func (s *Service) Start(screenID uuid.UUID) Session {
 			MaxWidth:            MaxWidth,
 			MaxHeight:           MaxHeight,
 			MaxFrameBytes:       MaxFrameBytes,
+			Viewers:             1,
 		},
 		done:        make(chan struct{}),
 		subscribers: make(map[chan Frame]struct{}),
@@ -111,12 +136,19 @@ func (s *Service) Renew(screenID, sessionID uuid.UUID) (Session, error) {
 	return result, nil
 }
 
+// End leaves the live stream. The session itself stops only when no other
+// viewer is still watching.
 func (s *Service) End(screenID, sessionID uuid.UUID) error {
 	s.mu.Lock()
 	active := s.activeLocked(screenID)
 	if active == nil || active.ID != sessionID {
 		s.mu.Unlock()
 		return ErrNotFound
+	}
+	active.Viewers--
+	if active.Viewers > 0 {
+		s.mu.Unlock()
+		return nil
 	}
 	delete(s.sessions, screenID)
 	close(active.done)
@@ -155,6 +187,10 @@ func (s *Service) Publish(screenID, sessionID uuid.UUID, frame Frame) error {
 		return ErrNotFound
 	}
 	frame.JPEG = bytes.Clone(frame.JPEG)
+	receivedAt := s.now().UTC()
+	active.last = &frame
+	active.lastAt = receivedAt
+	active.LastFrameAt = &receivedAt
 	for subscriber := range active.subscribers {
 		select {
 		case subscriber <- frame:
@@ -180,6 +216,9 @@ func (s *Service) Subscribe(screenID, sessionID uuid.UUID) (<-chan Frame, <-chan
 		return nil, nil, nil, ErrNotFound
 	}
 	frames := make(chan Frame, 1)
+	if active.last != nil && s.now().Sub(active.lastAt) <= replayLatestFrameWithin {
+		frames <- *active.last
+	}
 	active.subscribers[frames] = struct{}{}
 	done := active.done
 	s.mu.Unlock()
