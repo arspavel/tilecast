@@ -54,11 +54,20 @@ export function ServiceInfoOnScreen({
         type="button"
         className="button button--secondary"
         disabled={send.isPending}
-        title="Показать служебную информацию на самом экране на 2 минуты — как по кнопке «Вверх» на пульте"
+        aria-label="Сведения на экране"
+        title={
+          send.error instanceof Error
+            ? `Команда не отправлена: ${send.error.message}`
+            : "Показать служебную информацию на самом экране на 2 минуты — как по кнопке «Вверх» на пульте"
+        }
         onClick={() => send.mutate(120)}
       >
         <Info size={15} aria-hidden="true" />
-        {send.isSuccess ? "Отправлено на экран" : "Сведения на экране"}
+        {send.isError
+          ? "Не отправлено — повторить"
+          : send.isSuccess
+            ? "Отправлено на экран"
+            : "Сведения на экране"}
       </button>
     );
   }
