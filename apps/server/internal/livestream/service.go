@@ -49,6 +49,11 @@ type Session struct {
 	LastFrameAt *time.Time `json:"lastFrameAt,omitempty"`
 	// Viewers counts Studio windows watching this screen right now.
 	Viewers int `json:"viewers,omitempty"`
+	// ExpiresInMillis is the lease left when the response was made. Players
+	// measure it on their own monotonic clock: a TV whose clock runs ahead of
+	// the server would otherwise read every expiresAt as already past and
+	// never send a frame.
+	ExpiresInMillis int64 `json:"expiresInMillis,omitempty"`
 }
 
 type Frame struct {
@@ -98,7 +103,7 @@ func (s *Service) Start(screenID uuid.UUID) Session {
 		result := current.Session
 		s.mu.Unlock()
 		s.notify(screenID)
-		return result
+		return s.withRemaining(result)
 	}
 	active := &activeSession{
 		Session: Session{
@@ -119,7 +124,7 @@ func (s *Service) Start(screenID uuid.UUID) Session {
 	result := active.Session
 	s.mu.Unlock()
 	s.notify(screenID)
-	return result
+	return s.withRemaining(result)
 }
 
 func (s *Service) Renew(screenID, sessionID uuid.UUID) (Session, error) {
@@ -133,7 +138,7 @@ func (s *Service) Renew(screenID, sessionID uuid.UUID) (Session, error) {
 	result := active.Session
 	s.mu.Unlock()
 	s.notify(screenID)
-	return result, nil
+	return s.withRemaining(result), nil
 }
 
 // End leaves the live stream. The session itself stops only when no other
@@ -173,7 +178,14 @@ func (s *Service) Current(screenID uuid.UUID) Session {
 		}
 	}
 	s.mu.Unlock()
-	return result
+	return s.withRemaining(result)
+}
+
+func (s *Service) withRemaining(session Session) Session {
+	if session.Active {
+		session.ExpiresInMillis = max(0, session.ExpiresAt.Sub(s.now()).Milliseconds())
+	}
+	return session
 }
 
 func (s *Service) Publish(screenID, sessionID uuid.UUID, frame Frame) error {

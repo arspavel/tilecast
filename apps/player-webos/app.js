@@ -1,8 +1,8 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.6.0";
-  var VERSION_CODE = 15;
+  var VERSION = "0.6.1";
+  var VERSION_CODE = 16;
   var STORE = "tilecast.webos.";
   // The same player runs on LG webOS and, through URL Launcher, on Samsung
   // Tizen signage panels.
@@ -1803,7 +1803,7 @@
 
   // ---- Studio "Watch live" (short-lived MJPEG relay) -----------------------
 
-  var live = { running: false, session: null, checkedAt: 0 };
+  var live = { running: false, session: null, checkedAt: 0, deadline: 0 };
 
   function startLiveStreamLoop() {
     if (live.running) return;
@@ -1811,8 +1811,18 @@
     liveTick();
   }
 
+  // The lease end is kept on this panel's own clock: expiresInMillis is what
+  // was left when the server answered. Comparing the server's expiresAt with
+  // Date.now() failed on a panel whose clock runs ahead of the server: every
+  // lease looked expired and no frame was ever sent.
+  function leaseDeadline(session) {
+    if (session && typeof session.expiresInMillis === "number") return Date.now() + session.expiresInMillis;
+    var end = session ? Date.parse(session.expiresAt) : NaN;
+    return isFinite(end) ? end + (state.clockOffsetSeconds || 0) * 1000 : 0;
+  }
+
   function liveSessionActive(session) {
-    return !!session && session.active && !!session.id && Date.parse(session.expiresAt) > Date.now();
+    return !!session && session.active && !!session.id && live.deadline > Date.now();
   }
 
   function liveTick() {
@@ -1820,6 +1830,7 @@
     var check = !liveSessionActive(live.session) || Date.now() - live.checkedAt > 4000
       ? request("GET", "/api/v1/player/live-stream-session", null, {}, false).then(function (session) {
         live.session = session;
+        live.deadline = leaseDeadline(session);
         live.checkedAt = Date.now();
       })
       : Promise.resolve();
@@ -2056,6 +2067,12 @@
       lines.push("Плейлист: нет активного контента");
     }
     lines.push("Следующая смена: " + nextChangeText());
+    // A clock far off the server's breaks nothing in playback (schedules use
+    // the server's time) but is worth fixing on the panel.
+    if (typeof state.clockOffsetSeconds === "number" && Math.abs(state.clockOffsetSeconds) >= 10) {
+      var skew = Math.abs(state.clockOffsetSeconds);
+      lines.push("Часы панели: " + (state.clockOffsetSeconds > 0 ? "спешат" : "отстают") + " на " + formatDuration(skew * 1000) + " относительно сервера");
+    }
     if (diskInUse()) {
       lines.push("Накопитель панели: " + formatBytes(disk.usedBytes) + " · файлов " + Object.keys(disk.files).length + " · свободно " + formatBytes(disk.freeBytes));
     } else if (idbInUse()) {

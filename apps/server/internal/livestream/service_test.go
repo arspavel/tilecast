@@ -195,3 +195,23 @@ func TestLateSubscriberReceivesLatestFrame(t *testing.T) {
 	default:
 	}
 }
+
+// Players time the lease on their own clock from expiresInMillis, so a TV
+// whose clock is off still sees how long the lease has left.
+func TestSessionReportsRemainingLease(t *testing.T) {
+	service := NewService(nil)
+	now := time.Now().UTC()
+	service.now = func() time.Time { return now }
+	screenID := uuid.New()
+	session := service.Start(screenID)
+	if session.ExpiresInMillis != LeaseDuration.Milliseconds() {
+		t.Fatalf("expiresInMillis = %d", session.ExpiresInMillis)
+	}
+	now = now.Add(5 * time.Second)
+	if current := service.Current(screenID); current.ExpiresInMillis != (LeaseDuration - 5*time.Second).Milliseconds() {
+		t.Fatalf("expiresInMillis after 5s = %d", current.ExpiresInMillis)
+	}
+	if idle := service.Current(uuid.New()); idle.ExpiresInMillis != 0 {
+		t.Fatalf("inactive session reports a lease: %d", idle.ExpiresInMillis)
+	}
+}

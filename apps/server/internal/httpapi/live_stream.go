@@ -69,9 +69,22 @@ func (s *server) endLiveStream(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// playerLeaseClockSlack widens the lease end a player is told. Players up
+// to webOS 0.6.0, Android 0.38.0 and Windows 0.19.0 compare expiresAt with
+// their own clock, and a panel running more than the 15-second lease ahead
+// of the server never streamed: Studio waited for a first frame forever.
+// The real end still reaches every player within seconds, because each one
+// re-reads this session while streaming and a frame for an ended session is
+// refused; newer players use expiresInMillis instead.
+const playerLeaseClockSlack = 12 * time.Hour
+
 func (s *server) playerLiveStreamSession(w http.ResponseWriter, r *http.Request) {
 	principal := r.Context().Value(deviceContextKey).(devices.DevicePrincipal)
-	writeJSON(w, http.StatusOK, map[string]any{"data": s.liveStreams.Current(principal.ScreenID)})
+	session := s.liveStreams.Current(principal.ScreenID)
+	if session.Active {
+		session.ExpiresAt = session.ExpiresAt.Add(playerLeaseClockSlack)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": session})
 }
 
 // uploadPlayerLiveStreamFrame accepts one binary TCLS frame over HTTP. Browser

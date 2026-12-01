@@ -67,6 +67,12 @@ func (s *server) playerPreviewSession(w http.ResponseWriter, r *http.Request) {
 		s.writePreviewError(w, r, err)
 		return
 	}
+	// Android players compare the preview lease with their own clock, like
+	// the live stream lease (see playerLeaseClockSlack); "active" decides.
+	if session.Active && session.ExpiresAt != nil {
+		widened := session.ExpiresAt.Add(playerLeaseClockSlack)
+		session.ExpiresAt = &widened
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": session})
 }
 

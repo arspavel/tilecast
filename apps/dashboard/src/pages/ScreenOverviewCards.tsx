@@ -44,6 +44,13 @@ function nextChangeText(value?: string) {
   }).format(at);
 }
 
+function skewText(seconds: number) {
+  if (seconds < 60) return `${seconds} с`;
+  if (seconds < 3600)
+    return `${Math.floor(seconds / 60)} мин ${seconds % 60} с`;
+  return `${Math.floor(seconds / 3600)} ч ${Math.floor((seconds % 3600) / 60)} мин`;
+}
+
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="screen-card__row">
@@ -97,6 +104,8 @@ export function ScreenOverviewCards({
     assignment?.playlistName ??
     assignment?.layoutName;
   const next = nextChangeText(nextTransition);
+  // Players report the offset with different signs; only its size matters.
+  const clockSkew = assignment?.deviceClockOffsetSeconds;
 
   return (
     <div className="screen-cards">
@@ -162,6 +171,18 @@ export function ScreenOverviewCards({
               <span className="screen-card__empty">Нет данных</span>
             )}
           </Row>
+          {clockSkew !== undefined && Math.abs(clockSkew) >= 10 && (
+            <Row label="Часы экрана">
+              <span className="screen-card__stack">
+                <span>
+                  Расходятся с сервером на {skewText(Math.abs(clockSkew))}
+                </span>
+                <small className="screen-card__note">
+                  Проверьте время и синхронизацию (NTP) на самом экране
+                </small>
+              </span>
+            </Row>
+          )}
           <Row label="Состояние контента">
             <span
               className={
