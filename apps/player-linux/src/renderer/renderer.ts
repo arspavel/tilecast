@@ -2391,10 +2391,10 @@ function renderWebsite(item: RendererItem, myGeneration: number): void {
 
 function showSetup(): void {
   showMessage(`
-    <img class="brand-logo" src="tilecast-logo-white.svg" alt="Tilecast" />
-    <p>Choose your Tilecast server, or enter its address.</p>
+    <div class="brand-text">LSR SIGNAGE</div>
+    <p>Выберите сервер LSR signage или введите его адрес, например http://10.0.0.10:8080</p>
     <div id="discovered" style="display:flex;flex-direction:column;gap:10px;width:60%;"></div>
-    <input id="setup-input" type="url" placeholder="https://signage.example.org" autofocus />
+    <input id="setup-input" type="url" placeholder="http://10.0.0.10:8080" autofocus />
     <div id="setup-error"></div>
   `);
   const input = document.getElementById("setup-input") as HTMLInputElement;
@@ -2405,7 +2405,7 @@ function showSetup(): void {
   const submit = (url: string) => {
     void tilecast.submitServerUrl(url).then((result) => {
       if (!result.ok) {
-        error.textContent = result.error ?? "Invalid address";
+        error.textContent = result.error ?? "Неверный адрес";
       }
     });
   };
@@ -2451,9 +2451,9 @@ function present(presentation: RendererPresentation): void {
       break;
     case "pairing":
       showMessage(`
-        <img class="brand-logo" src="tilecast-logo-white.svg" alt="Tilecast" />
-        <h1>${escapeHtml(presentation.organizationName ?? "Tilecast")}</h1>
-        <p>Approve this screen in Tilecast Studio with the code below.</p>
+        <div class="brand-text">LSR SIGNAGE</div>
+        <h1>${escapeHtml(presentation.organizationName ?? "LSR signage")}</h1>
+        <p>Подтвердите этот экран в Studio LSR signage по коду ниже.</p>
         <div class="code">${escapeHtml(presentation.code ?? "")}</div>
         <p>${escapeHtml(presentation.approvalUrl ?? "")}</p>
       `);
@@ -2469,9 +2469,9 @@ function present(presentation: RendererPresentation): void {
       break;
     case "safe-mode":
       showMessage(`
-        <h1>Safe mode</h1>
+        <h1>Безопасный режим</h1>
         <p>${escapeHtml(presentation.reason ?? "")}</p>
-        <p>The player remains connected and accepts commands from Tilecast Studio.</p>
+        <p>Плеер на связи и принимает команды из Studio LSR signage.</p>
       `);
       break;
     case "sleep":
@@ -2569,10 +2569,17 @@ tilecast.onPlugins((payload) => {
 // than being left for whatever the old page's teardown happens to collect.
 window.addEventListener("pagehide", () => noiseMeterCapture?.stop());
 
+let identifyTimer: number | undefined;
 tilecast.onIdentify(({ name, durationSeconds }) => {
+  window.clearTimeout(identifyTimer);
+  // Zero seconds closes the overlay early (Studio's "Hide" button).
+  if (!name || durationSeconds <= 0) {
+    identifyEl.classList.remove("visible");
+    return;
+  }
   identifyEl.textContent = name;
   identifyEl.classList.add("visible");
-  window.setTimeout(
+  identifyTimer = window.setTimeout(
     () => identifyEl.classList.remove("visible"),
     durationSeconds * 1_000,
   );

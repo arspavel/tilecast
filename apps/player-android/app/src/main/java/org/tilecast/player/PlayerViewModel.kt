@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +86,8 @@ import java.util.TimeZone
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     var onLiveStreamSessionChanged: (() -> Unit)? = null
+    /** Studio asked to open (seconds > 0) or close (0) the service overlay. */
+    var onServiceInfoRequested: ((Int) -> Unit)? = null
     private val machine = PlayerStateMachine()
     private val mutableState = MutableStateFlow<PlayerState>(PlayerState.Unconfigured)
     val state: StateFlow<PlayerState> = mutableState.asStateFlow()
@@ -394,6 +397,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         })
     }
 
+    // Studio's screen page shows what the remote's Up button shows on the
+    // panel. The lines are reported every 15 seconds; a server without the
+    // endpoint is asked again only after an hour.
+    init {
+        viewModelScope.launch {
+            var unsupportedUntil = 0L
+            while (isActive) {
+                delay(15_000)
+                if (System.currentTimeMillis() < unsupportedUntil) continue
+                val url = current?.serverUrl ?: continue
+                if (current?.screenId == null) continue
+                val credential = runCatching { credentials.read() }.getOrNull() ?: continue
+                try {
+                    api.serviceInfo(url, credential, org.tilecast.player.ui.infoLines(diagnostics(), Instant.now()))
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: org.tilecast.player.network.ApiException) {
+                    if (error.status == 404 || error.status == 405) unsupportedUntil = System.currentTimeMillis() + 3_600_000
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
     fun sendLiveStreamFrame(
         sessionId: String,
         capturedAtMillis: Long,
@@ -669,6 +696,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 		val outcome=when(command.type){
 			"sync_now"->{reconcileManifest(url,credential);CommandOutcome(true,"manifest_sync_started","Синхронизация контента запущена")}
 			"reload_playback"->{val active=mutableContent.value;mutableContent.value=null;delay(100);mutableContent.value=active;CommandOutcome(true,"playback_reloaded","Показ перезапущен")}
+			"show_service_info"->{val seconds=command.payload["durationSeconds"]?.jsonPrimitive?.content?.toDoubleOrNull()?.toInt()?:0;val handler=onServiceInfoRequested;if(handler==null)CommandOutcome(false,"service_info_unavailable","Плеер сейчас не на переднем плане") else {handler(seconds);if(seconds>0)CommandOutcome(true,"service_info_shown","Служебная информация показана на $seconds с") else CommandOutcome(true,"service_info_hidden","Служебная информация скрыта")}}
 			"identify_screen"->{val seconds=command.payload["durationSeconds"]?.jsonPrimitive?.content?.toIntOrNull()?:30;val location=mutablePlayerConfig.value?.playback?.takeIf{it.identifyShowsLocation}?.screenLocation.orEmpty();mutableIdentify.value="${current?.screenName ?: "Экран LSR signage"}${if(location.isNotEmpty())"\n$location" else ""}\n${current?.screenId?.takeLast(8).orEmpty()}";viewModelScope.launch{delay(seconds*1000L);mutableIdentify.value=null};CommandOutcome(true,"screen_identified","Показана надпись для опознания экрана")}
 			"clear_media_cache"->{val success=synchronizer.clearUnprotectedCache();reconcileManifest(url,credential);CommandOutcome(success,if(success)"cache_cleared" else "cache_cleanup_partial",if(success)"Кэш медиафайлов очищен" else "Часть защищённого контента сохранена")}
 			"clear_website_data"->{var success=false;WebsiteDataManager.clear(getApplication()){success=it};delay(250);CommandOutcome(success,if(success)"website_data_cleared" else "website_data_clear_failed",if(success)"Данные сайтов очищены" else "Не удалось очистить данные сайтов")}

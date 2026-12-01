@@ -57,29 +57,43 @@ function isPrivateOrLocalHost(host: string): boolean {
 export function normalizeServerUrl(input: string): UrlPolicyResult {
   const trimmed = input.trim();
   if (trimmed.length === 0) {
-    return { ok: false, error: "Enter a server address" };
+    return { ok: false, error: "Введите адрес сервера" };
   }
 
-  // Default to https:// when no scheme is given so a bare host is treated
-  // securely rather than downgraded.
-  const withScheme = /^[a-z]+:\/\//i.test(trimmed)
-    ? trimmed
-    : `https://${trimmed}`;
+  // A bare host on the corporate network (LSR signage servers listen on
+  // http://<IP>:8080) gets http://; any other bare host gets https:// so it
+  // is treated securely rather than downgraded.
+  let withScheme = trimmed;
+  if (!/^[a-z]+:\/\//i.test(trimmed)) {
+    let bareHost = "";
+    try {
+      bareHost = new URL(`http://${trimmed}`).hostname;
+    } catch {
+      // Reported as an invalid address below.
+    }
+    withScheme =
+      bareHost && isPrivateOrLocalHost(bareHost)
+        ? `http://${trimmed}`
+        : `https://${trimmed}`;
+  }
 
   let parsed: URL;
   try {
     parsed = new URL(withScheme);
   } catch {
-    return { ok: false, error: "That is not a valid address" };
+    return { ok: false, error: "Это не похоже на адрес сервера" };
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return { ok: false, error: "Address must be http or https" };
+    return {
+      ok: false,
+      error: "Адрес должен начинаться с http:// или https://",
+    };
   }
   if (parsed.username || parsed.password) {
     return {
       ok: false,
-      error: "Address must not contain a username or password",
+      error: "В адресе не должно быть имени пользователя и пароля",
     };
   }
   if (
@@ -89,7 +103,7 @@ export function normalizeServerUrl(input: string): UrlPolicyResult {
   ) {
     return {
       ok: false,
-      error: "Enter only the server address, without a path",
+      error: "Введите только адрес сервера, без пути после него",
     };
   }
 
@@ -97,8 +111,7 @@ export function normalizeServerUrl(input: string): UrlPolicyResult {
   if (parsed.protocol === "http:" && !isPrivateOrLocalHost(host)) {
     return {
       ok: false,
-      error:
-        "Public servers must use https:// to protect the device credential",
+      error: "Сервер в интернете должен работать по https://",
     };
   }
 

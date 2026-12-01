@@ -65,6 +65,7 @@ import { FireTvAccessibilityAdbPanel } from "../components/FireTvAccessibilityAd
 import { ScreenManagementTabs } from "../components/ScreenManagementTabs";
 import { ScreenDisplayControls } from "../components/ScreenDisplayControls";
 import { ScreenOverviewCards } from "./ScreenOverviewCards";
+import { ServiceInfoOnScreen } from "./ServiceInfoOnScreen";
 import { PlayerPolicyEditor } from "../settings/PlayerPolicyEditor";
 import { formatLocationAddress } from "../settings/LocationsPanel";
 import { isAndroidScreen } from "../playerPlatform";
@@ -2957,6 +2958,9 @@ export function ScreenDetailPage() {
                   AirPlay
                 </button>
               )}
+            {canManageScreens(auth.status?.user) && (
+              <ServiceInfoOnScreen screenId={screen.id} variant="button" />
+            )}
             {canManageScreens(auth.status?.user) && (
               <button
                 type="button"

@@ -9,6 +9,13 @@ describe("normalizeServerUrl", () => {
     });
   });
 
+  it("defaults a bare corporate-network address to http", () => {
+    expect(normalizeServerUrl("172.16.106.20:8080")).toEqual({
+      ok: true,
+      url: "http://172.16.106.20:8080",
+    });
+  });
+
   it("keeps an explicit port and strips trailing slash", () => {
     expect(normalizeServerUrl("https://signage.example.org:8443/")).toEqual({
       ok: true,

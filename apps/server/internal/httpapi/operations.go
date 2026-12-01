@@ -18,8 +18,15 @@ import (
 	"github.com/tilecast/tilecast/apps/server/internal/displaycontrol"
 )
 
+// maxServiceInfoSeconds bounds how long Studio may keep the service overlay
+// on a screen: long enough for a technician to walk to it and read it.
+const maxServiceInfoSeconds = 3600
+
 var commandTypes = map[string]bool{
 	"sync_now": true, "reload_playback": true, "identify_screen": true,
+	// The panel's own service overlay (what the remote's Up button shows),
+	// opened or closed from Studio. durationSeconds 0 closes it.
+	"show_service_info": true,
 	"clear_media_cache": true, "clear_website_data": true,
 	"disable_playback": true, "enable_playback": true,
 	"install_player_update": true,
@@ -694,6 +701,16 @@ func (s *server) validateCommand(typ string, raw json.RawMessage) ([]byte, error
 		maxIdentify := s.operations.MaxIdentifySeconds
 		if !ok || duration < 10 || duration > float64(maxIdentify) || duration != float64(int(duration)) {
 			return nil, fmt.Errorf("identify duration must be 10 to %d seconds", maxIdentify)
+		}
+	case "show_service_info":
+		for key := range object {
+			if key != "durationSeconds" {
+				return nil, errors.New("show service info only accepts durationSeconds")
+			}
+		}
+		duration, ok := object["durationSeconds"].(float64)
+		if !ok || duration < 0 || duration > maxServiceInfoSeconds || duration != float64(int(duration)) {
+			return nil, fmt.Errorf("service info duration must be 0 to %d seconds", maxServiceInfoSeconds)
 		}
 	case "install_player_update":
 		allowed := map[string]bool{"deploymentId": true, "releaseId": true, "expectedVersionCode": true, "expectedApkSha256": true, "expectedArtifactSha256": true, "installationMode": true, "maintenanceWindowStart": true}

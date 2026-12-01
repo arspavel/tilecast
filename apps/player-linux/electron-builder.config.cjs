@@ -3,7 +3,7 @@ const playerPackage = require("./package.json");
 /** @type {import("electron-builder").Configuration} */
 module.exports = {
   appId: "org.tilecast.player",
-  productName: "Tilecast Player",
+  productName: "LSR signage Player",
   extraMetadata: {
     version: playerPackage.version,
   },

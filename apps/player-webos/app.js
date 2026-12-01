@@ -1,8 +1,8 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.5.2";
-  var VERSION_CODE = 14;
+  var VERSION = "0.6.0";
+  var VERSION_CODE = 15;
   var STORE = "tilecast.webos.";
   // The same player runs on LG webOS and, through URL Launcher, on Samsung
   // Tizen signage panels.
@@ -1716,8 +1716,15 @@
       case "restart_activity":
         return Promise.resolve("Плеер перезапускается");
       case "identify_screen":
-        toggleInfo();
-        return Promise.resolve("Служебная строка показана");
+        showInfo(Number(payload.durationSeconds) || 30);
+        return Promise.resolve("Служебная информация показана на экране");
+      case "show_service_info":
+        if (!(Number(payload.durationSeconds) > 0)) {
+          hideInfo();
+          return Promise.resolve("Служебная информация скрыта");
+        }
+        showInfo(Number(payload.durationSeconds));
+        return Promise.resolve("Служебная информация показана на " + Math.round(Number(payload.durationSeconds)) + " с");
       case "display_set_volume":
         return setVolume(clamp(payload.volume, 0, 100));
       case "display_mute":
@@ -2119,17 +2126,26 @@
     info.element = null;
   }
 
+  // Opens the overlay, or keeps an open one, for the given number of seconds.
+  // Studio can open it for a technician standing at the panel without a remote.
+  function showInfo(seconds) {
+    clearTimeout(info.hideTimer);
+    if (!info.element) {
+      info.element = document.createElement("div");
+      info.element.className = "info";
+      document.body.appendChild(info.element);
+      info.nextChangeAt = 0;
+      measureLatency();
+      renderInfo();
+      info.refreshTimer = setInterval(renderInfo, 1000);
+      info.latencyTimer = setInterval(measureLatency, 5000);
+    }
+    info.hideTimer = setTimeout(hideInfo, Math.max(5, seconds || 30) * 1000);
+  }
+
   function toggleInfo() {
     if (info.element) return hideInfo();
-    info.element = document.createElement("div");
-    info.element.className = "info";
-    document.body.appendChild(info.element);
-    info.nextChangeAt = 0;
-    measureLatency();
-    renderInfo();
-    info.refreshTimer = setInterval(renderInfo, 1000);
-    info.latencyTimer = setInterval(measureLatency, 5000);
-    info.hideTimer = setTimeout(hideInfo, 30000);
+    showInfo(30);
   }
 
   document.addEventListener("keydown", function (event) {

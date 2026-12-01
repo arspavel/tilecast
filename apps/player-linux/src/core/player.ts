@@ -1977,8 +1977,8 @@ export class PlayerRuntime {
     if (!manifest) {
       return {
         state: "idle",
-        title: "Connecting to Tilecast",
-        message: "Content status will appear when the server is available.",
+        title: "Подключение к LSR signage",
+        message: "Контент появится, когда сервер станет доступен.",
         backgroundColor: this.brandingColor(
           branding["backgroundColor"],
           "#0E141B",
@@ -2020,8 +2020,8 @@ export class PlayerRuntime {
       }
       return this.brandingFallback({
         state: "unavailable",
-        title: "Content unavailable",
-        message: "The assigned Layout is not currently renderable.",
+        title: "Контент недоступен",
+        message: "Назначенный макет сейчас не может быть показан.",
         manifest,
       });
     }
@@ -2038,8 +2038,8 @@ export class PlayerRuntime {
     if (playlist.items.length === 0) {
       return this.brandingFallback({
         state: "unavailable",
-        title: "Content unavailable",
-        message: "Assigned content is not currently available.",
+        title: "Контент недоступен",
+        message: "Назначенный контент сейчас недоступен.",
         manifest,
       });
     }
@@ -2049,8 +2049,8 @@ export class PlayerRuntime {
     if (items.length === 0) {
       return this.brandingFallback({
         state: "unavailable",
-        title: "Content unavailable",
-        message: "Assigned content is not currently available.",
+        title: "Контент недоступен",
+        message: "Назначенный контент сейчас недоступен.",
         manifest,
       });
     }
@@ -3195,6 +3195,32 @@ export class PlayerRuntime {
         .join("\n");
       this.host.identify(name, Math.min(Math.max(duration, 5), 120));
       return ok("identified");
+    });
+    // Studio opens the service information on the screen itself, for a
+    // technician standing at it; 0 seconds closes it.
+    handlers.set("show_service_info", async (command) => {
+      const seconds = Number(command.payload?.["durationSeconds"] ?? 0);
+      if (!(seconds > 0)) {
+        this.host.identify("", 0);
+        return ok("service_info_hidden");
+      }
+      let host = this.options.serverUrl;
+      try {
+        host = new URL(this.options.serverUrl).host;
+      } catch {
+        // Keep the configured address as typed.
+      }
+      const lines = [
+        `Экран: ${this.credential?.screenName ?? "не привязан"}`,
+        `Сервер: ${host} · ${this.socketOpen ? "на связи" : "нет связи"}`,
+        `Плеер LSR signage ${this.options.playerVersion}`,
+        `Элемент: ${this.currentItemId ?? "нет активного контента"}`,
+      ];
+      this.host.identify(
+        lines.join("\n"),
+        Math.min(Math.max(seconds, 5), 3600),
+      );
+      return ok("service_info_shown");
     });
     handlers.set("clear_media_cache", async () => {
       await this.manifestSync.clearMediaCache();

@@ -120,8 +120,9 @@ class MainActivity : ComponentActivity() {
 		reliability=ReliabilityController(this)
 		val captureSource=PlayerWindowCapture(this)
 		livePreview=LivePreviewCoordinator(this,::previewCaptureBlockReason,captureSource=captureSource)
-		liveStream=LiveStreamCoordinator(this,::previewCaptureBlockReason,model::sendLiveStreamFrame,captureSource=captureSource)
+		liveStream=LiveStreamCoordinator(this,::previewCaptureBlockReason,model::sendLiveStreamFrame,captureSource=captureSource,statusLines={org.tilecast.player.ui.infoLines(model.diagnostics(),java.time.Instant.now())})
 		model.onLiveStreamSessionChanged=liveStream::sessionChanged
+		model.onServiceInfoRequested=::showInfoOverlay
 		getSharedPreferences("tilecast-reliability",MODE_PRIVATE).edit().putBoolean("update-active",model.update.value?.state in setOf("waiting_for_permission","waiting_for_user","installing")).putBoolean("update-relaunch-requested",false).putInt("update-relaunch-attempts",0).apply()
         enableEdgeToEdge()
 		WindowCompat.getInsetsController(window,window.decorView).hide(WindowInsetsCompat.Type.systemBars())
@@ -152,10 +153,12 @@ class MainActivity : ComponentActivity() {
         window.attributes=attributes
     }
     override fun onStop(){livePreview.stop();liveStream.stop();getSharedPreferences("tilecast-reliability",MODE_PRIVATE).edit().putBoolean("foreground",false).putLong("last-foreground-exit",System.currentTimeMillis()).apply();unregisterReceiver(clockReceiver);super.onStop()}
-    override fun onDestroy(){model.onLiveStreamSessionChanged=null;livePreview.close();liveStream.close();super.onDestroy()}
+    override fun onDestroy(){model.onLiveStreamSessionChanged=null;model.onServiceInfoRequested=null;livePreview.close();liveStream.close();super.onDestroy()}
     override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)model.playerConfig.value?.let{reliability.applyWindow(this,it,model.activeHours.value)}}
     override fun onKeyDown(keyCode:Int,event:KeyEvent?):Boolean {escapeKeys.addLast(keyCode);while(escapeKeys.size>escapeSequence.size)escapeKeys.removeFirst();if(escapeKeys.toList()==escapeSequence){escapeKeys.clear();infoOverlay=false;adminPrompt=true;return true};if(keyCode==KeyEvent.KEYCODE_DPAD_UP&&!adminPrompt){toggleInfoOverlay();return true};return if(keyCode==KeyEvent.KEYCODE_BACK)true else super.onKeyDown(keyCode,event)}
 	/** Remote Up shows faint service information; it hides itself after 30 seconds. */
+	/** Studio opens the overlay for a set time, or closes it with 0 seconds. */
+	private fun showInfoOverlay(seconds:Int){reliabilityHandler.removeCallbacks(hideInfoOverlay);infoOverlay=seconds>0&&!adminPrompt;if(infoOverlay)reliabilityHandler.postDelayed(hideInfoOverlay,seconds*1000L)}
 	private fun toggleInfoOverlay(){reliabilityHandler.removeCallbacks(hideInfoOverlay);infoOverlay=!infoOverlay;if(infoOverlay)reliabilityHandler.postDelayed(hideInfoOverlay,30_000)}
 	fun openSystemSettings(action:String){val intent=Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);if(action==Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)intent.data=Uri.parse("package:$packageName");runCatching{startActivity(intent)}}
 	fun restartPlayer(){model.shutdownForRestart();startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK));finish()}

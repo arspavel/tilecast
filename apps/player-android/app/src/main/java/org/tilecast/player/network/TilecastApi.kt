@@ -54,6 +54,30 @@ class TilecastApi(
     suspend fun liveStreamSession(serverUrl: String, credential: String): LiveStreamSession =
         get(serverUrl, "/api/v1/player/live-stream-session", "Bearer $credential")
 
+    /** Posts one TCLS live frame over HTTP when the player socket is down. */
+    suspend fun uploadLiveStreamFrame(serverUrl: String, credential: String, frame: ByteArray) =
+        executeNoContent(
+            Request.Builder()
+                .url(serverUrl + "/api/v1/player/live-stream-frame")
+                .header("Authorization", "Bearer $credential")
+                .post(frame.toRequestBody("application/octet-stream".toMediaType()))
+                .build(),
+        )
+
+    /** Reports the service overlay lines so Studio shows them on the screen page. */
+    suspend fun serviceInfo(serverUrl: String, credential: String, lines: List<String>) {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("lines", kotlinx.serialization.json.JsonArray(lines.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }.toString()
+        executeNoContent(
+            Request.Builder()
+                .url(serverUrl + "/api/v1/player/service-info")
+                .header("Authorization", "Bearer $credential")
+                .post(body.toRequestBody(mediaType))
+                .build(),
+        )
+    }
+
     suspend fun uploadPreview(
         serverUrl: String,
         credential: String,

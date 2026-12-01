@@ -26,6 +26,8 @@ func TestCommandPayloadValidation(t *testing.T) {
 		{"display_set_input", `{"input":"1.0.0.0"}`},
 		{"display_set_volume", `{"volume":50}`},
 		{"display_set_brightness", `{"brightness":75}`},
+		{"show_service_info", `{"durationSeconds":120}`},
+		{"show_service_info", `{"durationSeconds":0}`},
 	} {
 		if _, err := s.validateCommand(input.typ, json.RawMessage(input.body)); err != nil {
 			t.Fatalf("%s command: %v", input.typ, err)
@@ -38,6 +40,9 @@ func TestCommandPayloadValidation(t *testing.T) {
 		{"identify_screen", `{"durationSeconds":30,"extra":1}`},
 		{"display_set_volume", `{"volume":101}`},
 		{"display_set_input", `{"input":"1; reboot"}`},
+		{"show_service_info", `{"durationSeconds":3601}`},
+		{"show_service_info", `{"durationSeconds":-1}`},
+		{"show_service_info", `{"durationSeconds":30,"text":"x"}`},
 	} {
 		if _, err := s.validateCommand(input.typ, json.RawMessage(input.body)); err == nil {
 			t.Fatalf("expected %s payload to be rejected", input.typ)

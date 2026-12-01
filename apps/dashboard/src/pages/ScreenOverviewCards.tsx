@@ -4,6 +4,7 @@ import { Pencil } from "lucide-react";
 import { api } from "../api/client";
 import type { PlaylistAssignment, Screen } from "../api/types";
 import { relativeTime } from "./screenHealth";
+import { ServiceInfoOnScreen } from "./ServiceInfoOnScreen";
 import "./ScreenOverviewCards.css";
 
 const playbackStates: Record<string, string> = {
@@ -201,7 +202,7 @@ export function ScreenOverviewCards({
         </dl>
       </section>
 
-      <ScreenServiceInfoCard screenId={screen.id} />
+      <ScreenServiceInfoCard screenId={screen.id} canSend={canEdit} />
 
       <p className="screen-card__device">
         {[
@@ -235,7 +236,13 @@ export function ScreenOverviewCards({
  * as the player last reported it. LG webOS players from 0.5.1 send it with
  * every heartbeat.
  */
-function ScreenServiceInfoCard({ screenId }: { screenId: string }) {
+function ScreenServiceInfoCard({
+  screenId,
+  canSend,
+}: {
+  screenId: string;
+  canSend: boolean;
+}) {
   const report = useQuery({
     queryKey: ["screens", screenId, "service-info"],
     queryFn: () => api.screenServiceInfo(screenId),
@@ -258,7 +265,8 @@ function ScreenServiceInfoCard({ screenId }: { screenId: string }) {
         <div>
           <h3 id="screen-service-title">Служебная информация панели</h3>
           <small className="screen-card__note">
-            То же, что панель показывает по кнопке «Вверх» на пульте
+            То же, что панель показывает по кнопке «Вверх» на пульте. Вывести
+            эти сведения на сам экран можно отсюда — пульт не нужен.
           </small>
         </div>
         {reportedAt && (
@@ -270,6 +278,7 @@ function ScreenServiceInfoCard({ screenId }: { screenId: string }) {
           </span>
         )}
       </header>
+      {canSend && <ServiceInfoOnScreen screenId={screenId} />}
       {lines.length > 0 ? (
         <dl className="screen-card__list">
           {lines.map((line, index) => {
@@ -289,7 +298,7 @@ function ScreenServiceInfoCard({ screenId }: { screenId: string }) {
         <p className="screen-card__placeholder">
           {report.isLoading
             ? "Загрузка…"
-            : "Панель ещё не присылала данные. Их отправляет плеер для LG webOS и Samsung Tizen версии 0.5.1 и новее раз в 15 секунд, пока панель на связи."}
+            : "Экран ещё не присылал данные. Их отправляют плееры LG webOS и Samsung Tizen 0.5.1 и новее, Android 0.38 и новее — раз в 15 секунд, пока экран на связи."}
         </p>
       )}
     </section>
