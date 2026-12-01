@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   EllipsisVertical,
   Archive,
+  Download,
   ArchiveRestore,
   FileImage,
   Folder,
@@ -41,6 +42,11 @@ import {
   type DragEvent,
 } from "react";
 import { api, ApiError } from "../api/client";
+import {
+  assetDownloadUrl,
+  canDownloadAsset,
+  downloadAssets,
+} from "../api/assetDownload";
 import {
   DashboardListToolbar,
   DashboardSearch,
@@ -640,6 +646,17 @@ export function ContentPage() {
             setCheckedAssetIds(new Set());
             refreshOrganization();
           }}
+          onDownload={async () => {
+            const ids = (assets.data?.items ?? [])
+              .filter(
+                (asset) =>
+                  checkedAssetIds.has(asset.id) && canDownloadAsset(asset),
+              )
+              .map((asset) => asset.id);
+            if (ids.length === 0)
+              throw new Error("Среди выбранных нет изображений и видео.");
+            await downloadAssets(ids);
+          }}
           onDelete={async () => {
             const ids = [...checkedAssetIds];
             if (
@@ -822,6 +839,12 @@ export function AssetCollection({
           <SquareCheck size={14} />
         ),
         onSelect: () => onToggle(asset.id),
+      });
+    if (canDownloadAsset(asset))
+      actions.push({
+        label: "Скачать",
+        icon: <Download size={14} />,
+        onSelect: () => void downloadAssets([asset.id]),
       });
     // Only Widgets have a duplicate endpoint; uploaded media has no server-side copy.
     if (canManage && onDuplicate && asset.type === "widget")
@@ -1321,6 +1344,7 @@ function ContentOrganizer({
   onArchive,
   onRestore,
   onDelete,
+  onDownload,
 }: {
   csrf: string;
   folders: ContentFolder[];
@@ -1335,6 +1359,8 @@ function ContentOrganizer({
   onArchive: () => Promise<void>;
   onRestore: () => Promise<void>;
   onDelete: () => Promise<void>;
+  /** Saves the selected images and videos; absent where nothing can be saved. */
+  onDownload?: () => Promise<void>;
 }) {
   const [folderId, setFolderId] = useState("");
   const [tagId, setTagId] = useState("");
@@ -1465,6 +1491,17 @@ function ContentOrganizer({
                 onClick={() => setOrganizing(true)}
               >
                 <Folder size={15} /> Organize
+              </button>
+            )}
+            {onDownload && (
+              <button
+                type="button"
+                className="button button--quiet"
+                disabled={busy}
+                title="Изображения и видео сохраняются по одному файлу; браузер может спросить разрешение на несколько загрузок"
+                onClick={() => void run(onDownload)}
+              >
+                <Download size={15} /> Скачать
               </button>
             )}
             <button
@@ -1866,16 +1903,27 @@ function MediaAssetDetails({
       closeLabel="Close asset details"
       onClose={onClose}
       footer={
-        canManage ? (
+        canManage || canDownloadAsset(asset) ? (
           <>
-            <Button
-              variant="primary"
-              loading={mutation.isPending}
-              onClick={() => mutation.mutate()}
-            >
-              Save changes
-            </Button>
-            {asset.processingStatus === "failed" && (
+            {canManage && (
+              <Button
+                variant="primary"
+                loading={mutation.isPending}
+                onClick={() => mutation.mutate()}
+              >
+                Save changes
+              </Button>
+            )}
+            {canDownloadAsset(asset) && (
+              <a
+                className="button button--secondary"
+                href={assetDownloadUrl(asset.id)}
+                download
+              >
+                <Download size={15} /> Скачать
+              </a>
+            )}
+            {canManage && asset.processingStatus === "failed" && (
               <Button
                 variant="quiet"
                 onClick={() =>
@@ -1885,20 +1933,22 @@ function MediaAssetDetails({
                 Retry processing
               </Button>
             )}
-            <Button
-              variant="quiet"
-              onClick={() => {
-                if (window.confirm(`Move ${asset.name} to the archive?`))
-                  void api.archiveAssets([asset.id], csrf).then(() => {
-                    void queryClient.invalidateQueries({
-                      queryKey: ["assets"],
+            {canManage && (
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  if (window.confirm(`Move ${asset.name} to the archive?`))
+                    void api.archiveAssets([asset.id], csrf).then(() => {
+                      void queryClient.invalidateQueries({
+                        queryKey: ["assets"],
+                      });
+                      onClose();
                     });
-                    onClose();
-                  });
-              }}
-            >
-              <Archive size={15} /> Archive asset
-            </Button>
+                }}
+              >
+                <Archive size={15} /> Archive asset
+              </Button>
+            )}
           </>
         ) : undefined
       }

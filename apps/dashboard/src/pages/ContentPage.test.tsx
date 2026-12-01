@@ -303,9 +303,10 @@ describe("content library", () => {
       />,
     );
     fireEvent.contextMenu(document.querySelector(".asset-card")!);
+    // Saving a file changes nothing, so viewers may download too.
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent),
-    ).toEqual(["Open"]);
+    ).toEqual(["Open", "Скачать"]);
   });
 
   it("offers duplication only for Widgets, which are the only copyable assets", () => {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -749,6 +750,53 @@ func (s *server) playerAssetVariant(w http.ResponseWriter, r *http.Request) {
 	}
 	serveDelivery(w, r, delivery)
 }
+// downloadAsset saves an image or video from the library: Studio's
+// "Download" action.
+func (s *server) downloadAsset(w http.ResponseWriter, r *http.Request) {
+	id, ok := urlUUID(w, r, "id")
+	if !ok {
+		return
+	}
+	delivery, filename, err := s.media.Download(r.Context(), id)
+	if err != nil {
+		s.writeMediaError(w, r, err)
+		return
+	}
+	file, err := os.Open(delivery.Path)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "media_variant_unavailable", "The requested media file is unavailable.")
+		return
+	}
+	defer file.Close()
+	allowLongResponse(w, 2*time.Hour)
+	w.Header().Set("Content-Type", delivery.MIMEType)
+	w.Header().Set("Content-Disposition", attachmentDisposition(filename))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("ETag", media.ETag(delivery.HashHex))
+	http.ServeContent(w, r, "", time.Time{}, file)
+}
+
+// attachmentDisposition names a download so browsers keep a Cyrillic file
+// name: an ASCII fallback plus the RFC 5987 UTF-8 form.
+func attachmentDisposition(filename string) string {
+	filename = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == '"' || r == '\\' || r == '/' {
+			return '_'
+		}
+		return r
+	}, filename)
+	if strings.TrimSpace(filename) == "" {
+		filename = "media"
+	}
+	fallback := strings.Map(func(r rune) rune {
+		if r > 0x7e || r == ';' || r == '%' {
+			return '_'
+		}
+		return r
+	}, filename)
+	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + strings.ReplaceAll(url.QueryEscape(filename), "+", "%20")
+}
+
 func serveDelivery(w http.ResponseWriter, r *http.Request, d media.Delivery) {
 	file, err := os.Open(d.Path)
 	if err != nil {

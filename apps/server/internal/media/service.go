@@ -1120,6 +1120,40 @@ func (s *Service) PlaybackPreview(ctx context.Context, assetID uuid.UUID) (Deliv
 	return s.Delivery(ctx, assetID, variantID)
 }
 
+// Download returns an image's or video's file for saving from Studio: the
+// original as uploaded, or, when the original was replaced by an optimized
+// video, the file screens play. The name is the uploaded one, with the
+// extension of the file actually served.
+func (s *Service) Download(ctx context.Context, assetID uuid.UUID) (Delivery, string, error) {
+	var d Delivery
+	d.AssetID = assetID
+	var key, kind, filename string
+	// Form attachments are excluded: they are served only through the record-scoped endpoint.
+	err := s.db.QueryRow(ctx, `SELECT v.id,v.kind,v.storage_key,v.mime_type,v.file_size,encode(v.sha256,'hex'),COALESCE(NULLIF(a.original_filename,''),a.name)
+		FROM asset_variants v JOIN assets a ON a.id=v.asset_id
+		WHERE a.id=$1 AND a.deleted_at IS NULL AND a.origin<>'form_attachment' AND a.type IN ('image','video') AND v.deleted_at IS NULL AND v.kind IN ('original','playback')
+		ORDER BY CASE v.kind WHEN 'original' THEN 0 ELSE 1 END LIMIT 1`, assetID).Scan(&d.VariantID, &kind, &key, &d.MIMEType, &d.Size, &d.HashHex, &filename)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Delivery{}, "", ErrVariantUnavailable
+	}
+	if err != nil {
+		return Delivery{}, "", err
+	}
+	d.Path, err = s.storage.Path(key)
+	if err != nil {
+		return Delivery{}, "", err
+	}
+	if info, statErr := os.Stat(d.Path); statErr != nil || info.Size() != d.Size {
+		return Delivery{}, "", ErrVariantUnavailable
+	}
+	if kind != "original" {
+		if extension := filepath.Ext(key); extension != "" {
+			filename = strings.TrimSuffix(filename, filepath.Ext(filename)) + extension
+		}
+	}
+	return d, filename, nil
+}
+
 func ETag(hashHex string) string {
 	return `"sha256-` + strings.ToLower(hashHex) + `"`
 }

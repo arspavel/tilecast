@@ -1717,10 +1717,8 @@ func (s *Service) BuildManifest(ctx context.Context, screenID uuid.UUID) (Manife
 			if resolveErr != nil {
 				return Manifest{}, "", fmt.Errorf("%w: Layout background variant unavailable", ErrConflict)
 			}
-			if item.Document.Canvas.BackgroundVariantID == nil {
-				variantID := resolved.VariantID
-				item.Document.Canvas.BackgroundVariantID = &variantID
-			}
+			backgroundVariantID := resolved.VariantID
+			item.Document.Canvas.BackgroundVariantID = &backgroundVariantID
 			layoutAssetVariants[*assetID] = append(layoutAssetVariants[*assetID], item.Document.Canvas.BackgroundVariantID)
 		}
 		for index := range item.Document.Placements {
@@ -1730,10 +1728,8 @@ func (s *Service) BuildManifest(ctx context.Context, screenID uuid.UUID) (Manife
 				if resolveErr != nil {
 					return Manifest{}, "", fmt.Errorf("%w: Layout asset variant unavailable", ErrConflict)
 				}
-				if placement.VariantID == nil {
-					variantID := resolved.VariantID
-					placement.VariantID = &variantID
-				}
+				placementVariantID := resolved.VariantID
+				placement.VariantID = &placementVariantID
 				layoutAssetVariants[*placement.AssetID] = append(layoutAssetVariants[*placement.AssetID], placement.VariantID)
 			}
 		}
@@ -2391,7 +2387,9 @@ func (s *Service) resolveAssetVariant(ctx context.Context, assetID uuid.UUID, re
 		WHERE v.asset_id=$1 AND v.deleted_at IS NULL AND v.player_compatible=TRUE`
 	args := []any{assetID}
 	if requested != nil {
-		query += ` AND v.id=$2`
+		// A Layout saved before an image got its screen-sized variant still
+		// names the original; screens get the variant instead.
+		query += ` AND (v.id=$2 OR (a.type='image' AND v.kind='playback'))`
 		args = append(args, *requested)
 	}
 	query += ` ORDER BY CASE v.kind WHEN 'playback' THEN 0 WHEN 'original' THEN 1 ELSE 2 END,v.id LIMIT 1`

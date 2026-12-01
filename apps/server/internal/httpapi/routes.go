@@ -340,6 +340,7 @@ func (s *server) routes() http.Handler {
 			dashboard.Get("/assets/{id}/website/diagnostics", s.websiteDiagnostics)
 			dashboard.Get("/assets/{id}/thumbnail", s.assetThumbnail)
 			dashboard.Get("/assets/{id}/preview", s.assetPlaybackPreview)
+			dashboard.Get("/assets/{id}/download", s.downloadAsset)
 			dashboard.Head("/assets/{id}/preview", s.assetPlaybackPreview)
 			dashboard.Get("/content-folders", s.listContentFolders)
 			dashboard.Get("/content-collections", s.listContentCollections)

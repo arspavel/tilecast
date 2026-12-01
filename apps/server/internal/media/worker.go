@@ -151,6 +151,8 @@ func (p *WorkerPool) process(ctx context.Context, j job) error {
 		return p.preview(ctx, *j.AssetID, true)
 	case "optimize_video":
 		return p.optimize(ctx, *j.AssetID)
+	case "optimize_image":
+		return p.optimizeImage(ctx, *j.AssetID)
 	case "delete_asset_files":
 		return p.deleteFiles(ctx, *j.AssetID)
 	case "clean_expired_uploads":
@@ -206,6 +208,12 @@ func (p *WorkerPool) inspect(ctx context.Context, assetID uuid.UUID) error {
 		_, err = tx.Exec(ctx, `INSERT INTO media_jobs(id,asset_id,kind,status)VALUES($1,$2,'generate_image_thumbnail','queued') ON CONFLICT DO NOTHING`, uuid.New(), assetID)
 		if err != nil {
 			return err
+		}
+		if ImageNeedsDisplayVariant(info.Width, info.Height, info.Animated) {
+			_, err = tx.Exec(ctx, `INSERT INTO media_jobs(id,asset_id,kind,status)VALUES($1,$2,'optimize_image','queued') ON CONFLICT DO NOTHING`, uuid.New(), assetID)
+			if err != nil {
+				return err
+			}
 		}
 		return tx.Commit(ctx)
 	}
