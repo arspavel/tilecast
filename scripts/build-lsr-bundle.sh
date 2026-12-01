@@ -13,6 +13,8 @@
 # --docs     a folder of finished documents (PDF and Markdown) for docs/.
 # --image    use an already built server image instead of building one; it is
 #            re-tagged tilecast/server:<version>.
+# SOURCE_ARCHIVE  outside a git checkout, the `git archive` of the built
+#            commit to ship in source/ (the AGPL requires the source).
 #
 # Needs Docker. The result is release-output/lsr-signage-<version>.tar.gz.
 set -euo pipefail
@@ -74,6 +76,17 @@ fi
 for file in LICENSE NOTICE.md; do
 	cp "$ROOT/$file" "$STAGE/docs/$file"
 done
+[ -f "$ROOT/docs/lsr/README.md" ] && cp "$ROOT/docs/lsr/README.md" "$STAGE/README.md"
+# AGPL: the corresponding source travels with the binaries.
+mkdir -p "$STAGE/source"
+if git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then
+	git -C "$ROOT" archive --format=tar.gz --prefix="lsr-signage-source-$VERSION/" -o "$STAGE/source/lsr-signage-source-$VERSION.tar.gz" HEAD
+elif [ -n "${SOURCE_ARCHIVE:-}" ]; then
+	cp "$SOURCE_ARCHIVE" "$STAGE/source/lsr-signage-source-$VERSION.tar.gz"
+else
+	echo "No git checkout and no SOURCE_ARCHIVE: the bundle must carry the source (AGPL)." >&2
+	exit 1
+fi
 
 echo "==> Writing checksums"
 (cd "$STAGE" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | sort | xargs -d '\n' sha256sum > SHA256SUMS)

@@ -45,22 +45,28 @@ fi
 # TILECAST_OFFLINE from .env instead of hard-coding it.
 CURRENT_OFFLINE="$(docker compose exec -T server printenv TILECAST_OFFLINE 2>/dev/null | tr -d '\r' || true)"
 
-if docker compose ps --status running --services 2>/dev/null | grep -qx postgres; then
-	say "Резервная копия базы и медиа"
-	if [ -x ./backup.sh ]; then ./backup.sh; else "$BUNDLE/backup.sh"; fi
-fi
-
 PREVIOUS="$(env_value TILECAST_IMAGE_TAG)"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-cp .env ".env.before-$TAG-$STAMP"
-for file in compose.yml backup.sh restore.sh; do
-	[ -f "$BUNDLE/$file" ] || continue
-	if [ -f "$file" ] && ! cmp -s "$file" "$BUNDLE/$file"; then
-		cp "$file" "$file.before-$TAG-$STAMP"
+# backup.sh and restore.sh work from the folder they live in, so the new ones
+# are copied into the installation first; the old ones are kept alongside.
+replace_file() {
+	[ -f "$BUNDLE/$1" ] || return 0
+	if [ -f "$1" ] && ! cmp -s "$1" "$BUNDLE/$1"; then
+		cp "$1" "$1.before-$TAG-$STAMP"
 	fi
-	cp "$BUNDLE/$file" "$file"
-done
+	cp "$BUNDLE/$1" "$1"
+}
+replace_file backup.sh
+replace_file restore.sh
 chmod 755 backup.sh restore.sh 2>/dev/null || true
+
+if docker compose ps --status running --services 2>/dev/null | grep -qx postgres; then
+	say "Резервная копия базы и медиа"
+	./backup.sh
+fi
+
+cp .env ".env.before-$TAG-$STAMP"
+replace_file compose.yml
 if ! grep -q '^TILECAST_OFFLINE=' .env; then
 	set_env TILECAST_OFFLINE "${CURRENT_OFFLINE:-true}"
 fi
