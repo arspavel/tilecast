@@ -1,7 +1,9 @@
-# Tilecast for a server without Internet access.
+# LSR signage for a server without Internet access.
 #
 # The images are loaded from the bundle by install.sh; nothing is built or
 # pulled here. Settings live in .env next to this file.
+# The project keeps its first name: its Docker volumes (database and media)
+# are named after it, and renaming would start every update with empty data.
 name: tilecast
 
 services:

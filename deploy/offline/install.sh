@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Installs or updates LSR signage from this offline bundle. Run it as root (or a
-# user in the docker group) from the unpacked bundle directory:
+# Installs LSR signage from this offline bundle. Run it as root (or a user in
+# the docker group) from the unpacked bundle directory:
 #
 #   sudo ./install.sh
 #
 # The first run creates .env with generated passwords. Later runs keep .env,
-# back up the database, load the new images, and restart LSR signage.
+# back up the database, load the new images, and restart LSR signage. A server
+# installed from an earlier bundle is updated with update.sh instead.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -17,7 +18,7 @@ fail() { printf 'Ошибка: %s\n' "$1" >&2; exit 1; }
 command -v docker >/dev/null || fail "Docker не установлен. Установите Docker Engine и плагин compose (см. INSTALL.md)."
 docker compose version >/dev/null 2>&1 || fail "Нет плагина docker compose. Установите docker-compose-plugin."
 docker info >/dev/null 2>&1 || fail "Docker недоступен. Запустите службу docker или выполните скрипт через sudo."
-[ -f images/tilecast-images.tar.gz ] || fail "Не найден images/tilecast-images.tar.gz. Запускайте скрипт из распакованного комплекта."
+[ -f images/lsr-signage-images.tar.gz ] || fail "Не найден images/lsr-signage-images.tar.gz. Запускайте скрипт из распакованного комплекта."
 [ -f VERSION ] || fail "Не найден файл VERSION."
 IMAGE_TAG="$(tr -d ' \r\n' < VERSION)"
 
@@ -58,7 +59,7 @@ if ! $FIRST_RUN && docker compose ps --status running --services 2>/dev/null | g
 fi
 
 say "Загрузка образов Docker (это займёт минуту-две)"
-gunzip -c images/tilecast-images.tar.gz | docker load
+gunzip -c images/lsr-signage-images.tar.gz | docker load
 
 say "Запуск LSR signage ${IMAGE_TAG}"
 docker compose up -d --remove-orphans
@@ -78,4 +79,4 @@ if $FIRST_RUN; then
 	printf 'Откройте адрес в браузере и создайте организацию и владельца.\n'
 	printf 'Проверьте TILECAST_PUBLIC_URL в %s/.env: экраны подключаются именно по нему.\n' "$DIR"
 fi
-printf 'Плееры для экранов лежат в папке %s/players (см. INSTALL.md).\n' "$DIR"
+printf 'Плееры для экранов — в папке %s/players, инструкции — в папке %s/docs.\n' "$DIR" "$DIR"
