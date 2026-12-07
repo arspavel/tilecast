@@ -22,11 +22,16 @@ services:
       TILECAST_FFMPEG_PATH: /usr/bin/ffmpeg
       TILECAST_FFPROBE_PATH: /usr/bin/ffprobe
       TILECAST_UPDATE_ROOT: /data/updates
+      # Updating the server from Studio: the bundle version now installed and
+      # the folder shared with the updater service on the host.
+      TILECAST_BUNDLE_VERSION: ${TILECAST_IMAGE_TAG}
+      TILECAST_SYSTEM_UPDATE_DIR: /system-update
     ports:
       # Screens connect straight to this port in the corporate network.
       - "${TILECAST_BIND_ADDRESS:-0.0.0.0}:${TILECAST_PORT:-8080}:8080"
     volumes:
       - tilecast_data:/data
+      - ./system-update:/system-update
     depends_on:
       postgres:
         condition: service_healthy

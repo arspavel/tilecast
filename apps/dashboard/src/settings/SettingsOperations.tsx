@@ -38,6 +38,7 @@ import {
 } from "./UpdateDeploymentDrawer";
 import { deploymentHeadline, screenUpdateMeaning } from "./playerUpdateStates";
 import { NetworkModeSection } from "./NetworkModeSection";
+import { SystemUpdateSection } from "./SystemUpdateSection";
 
 const maintenanceActions = [
   {
@@ -97,6 +98,7 @@ export function SystemPanel({ canManage }: { canManage: boolean }) {
   const s = query.data;
   return (
     <div className="settings-sections">
+      {auth.status?.user?.role === "owner" && <SystemUpdateSection />}
       <NetworkModeSection />
       <section className="settings-subsection">
         <header>

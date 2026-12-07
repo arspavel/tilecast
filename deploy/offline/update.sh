@@ -82,6 +82,11 @@ docker compose up -d --remove-orphans
 say "Ожидание запуска"
 for _ in $(seq 1 60); do
 	if docker compose exec -T server wget -q -O /dev/null http://127.0.0.1:8080/readyz 2>/dev/null; then
+		if [ -f "$BUNDLE/updater/install-updater.sh" ]; then
+			say "Настройка обновления из Studio"
+			# Не мешает обновлению: на сервере без systemd остаётся update.sh.
+			bash "$BUNDLE/updater/install-updater.sh" "$TARGET" || true
+		fi
 		printf '\nГотово: LSR signage %s работает (было: %s), TILECAST_OFFLINE=%s.\n' "$TAG" "${PREVIOUS:-?}" "$(env_value TILECAST_OFFLINE)"
 		printf 'Обновите Studio в браузере (Ctrl+F5). Плееры LG и Samsung, открытые по ссылке, обновятся после перезапуска приложения;\n'
 		printf 'панели LG с установленным IPK переустановите из %s/install/webos/com.lg.app.signage.ipk.\n' "$(env_value TILECAST_PUBLIC_URL)"

@@ -172,6 +172,37 @@ export class ApiError extends Error {
   }
 }
 
+export type SystemUpdatePackage = {
+  version: string;
+  sizeBytes: number;
+  notes: string[];
+  createdAt: string;
+  uploadedAt: string;
+  uploadedBy: string;
+  reinstall: boolean;
+};
+
+export type SystemUpdateRun = {
+  id: string;
+  state: "waiting" | "running" | "succeeded" | "failed" | "rolled_back";
+  stage: string;
+  message: string;
+  fromVersion: string;
+  toVersion: string;
+  startedAt: string;
+  updatedAt: string;
+  finishedAt: string;
+  stalled: boolean;
+};
+
+export type SystemUpdateStatus = {
+  available: boolean;
+  currentVersion: string;
+  package: SystemUpdatePackage | null;
+  run: SystemUpdateRun | null;
+  log: string[];
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
     ...init,
@@ -748,6 +779,58 @@ export const api = {
   effectivePolicy: (id: string) =>
     request<EffectivePolicy>(`/screens/${id}/effective-policy`),
   systemStatus: () => request<SystemStatus>("/system/status"),
+  systemUpdate: () => request<SystemUpdateStatus>("/system/update"),
+  uploadSystemUpdate: (
+    file: File,
+    csrfToken: string,
+    onProgress: (percent: number) => void,
+  ) =>
+    new Promise<SystemUpdatePackage>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/v1/system/update/package");
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("X-CSRF-Token", csrfToken);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable)
+          onProgress(Math.floor((event.loaded / event.total) * 100));
+      };
+      xhr.onerror = () =>
+        reject(new ApiError("The upload failed.", 0, "network_error"));
+      xhr.onload = () => {
+        let body: DataResponse<SystemUpdatePackage> | ErrorResponse = {};
+        try {
+          body = JSON.parse(xhr.responseText || "{}") as
+            DataResponse<SystemUpdatePackage> | ErrorResponse;
+        } catch {
+          // A proxy may answer with something that is not JSON.
+        }
+        if (xhr.status < 200 || xhr.status >= 300) {
+          const error = body as ErrorResponse;
+          reject(
+            new ApiError(
+              error.error?.message ??
+                `The server refused the upload (${xhr.status}).`,
+              xhr.status,
+              error.error?.code ?? "unknown_error",
+            ),
+          );
+          return;
+        }
+        resolve((body as DataResponse<SystemUpdatePackage>).data);
+      };
+      xhr.send(file);
+    }),
+  discardSystemUpdate: (csrfToken: string) =>
+    request<{ discarded: boolean }>("/system/update/package", {
+      method: "DELETE",
+      headers: { "X-CSRF-Token": csrfToken },
+    }),
+  applySystemUpdate: (csrfToken: string) =>
+    request<SystemUpdateRun>("/system/update/apply", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken },
+    }),
   networkMode: () => request<NetworkMode>("/system/network"),
   setNetworkMode: (offline: boolean, csrfToken: string) =>
     request<NetworkMode>("/system/network", {

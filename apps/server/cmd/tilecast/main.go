@@ -42,6 +42,7 @@ import (
 	"github.com/tilecast/tilecast/apps/server/internal/settings"
 	"github.com/tilecast/tilecast/apps/server/internal/snapshots"
 	"github.com/tilecast/tilecast/apps/server/internal/span"
+	"github.com/tilecast/tilecast/apps/server/internal/systemupdate"
 	"github.com/tilecast/tilecast/apps/server/internal/updates"
 	"github.com/tilecast/tilecast/apps/server/internal/version"
 )
@@ -328,6 +329,7 @@ func serve() {
 		Backups:              backupService,
 		BackupWorker:         backupWorker,
 		BackupLimits:         backup.Limits{MaxFiles: cfg.Backup.MaxArchiveFiles, MaxExpandedBytes: cfg.Backup.MaxArchiveBytes},
+		SystemUpdate:         systemupdate.New(cfg.SystemUpdateDir, cfg.BundleVersion),
 		Operations: httpapi.OperationsConfig{
 			MaxTakeoverDurationHours:    cfg.Operations.MaxTakeoverDurationHours,
 			MaxTakeoverTargets:          cfg.Operations.MaxTakeoverTargets,

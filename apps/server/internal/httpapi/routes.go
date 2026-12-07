@@ -232,6 +232,12 @@ func (s *server) routes() http.Handler {
 				dashboard.With(s.requireRoles("owner")).Get("/system/backups/{id}/download", s.downloadBackup)
 				dashboard.With(s.requireRoles("owner"), s.requireCSRF).Delete("/system/backups/{id}", s.deleteBackup)
 			}
+			if s.systemUpdate != nil {
+				dashboard.With(s.requireRoles("owner")).Get("/system/update", s.getSystemUpdate)
+				dashboard.With(s.requireRoles("owner"), s.requireCSRF).Post("/system/update/package", s.uploadSystemUpdate)
+				dashboard.With(s.requireRoles("owner"), s.requireCSRF).Delete("/system/update/package", s.discardSystemUpdate)
+				dashboard.With(s.requireRoles("owner"), s.requireCSRF).Post("/system/update/apply", s.applySystemUpdate)
+			}
 			dashboard.With(s.requireRoles("owner")).Get("/system/settings/export", s.exportSettings)
 			dashboard.With(s.requireRoles("owner"), s.requireCSRF).Post("/system/settings/import/preview", s.previewSettingsImport)
 			dashboard.With(s.requireRoles("owner"), s.requireCSRF).Post("/system/settings/import/apply", s.applySettingsImport)

@@ -72,6 +72,11 @@ for _ in $(seq 1 60); do
 done
 [ "${status:-}" = healthy ] || { docker compose logs --tail 50 server; fail "Сервер не перешёл в состояние healthy."; }
 
+if [ -f updater/install-updater.sh ]; then
+	say "Настройка обновления из Studio"
+	bash updater/install-updater.sh "$DIR" || true
+fi
+
 URL="$(env_value TILECAST_PUBLIC_URL)"
 say "Готово"
 printf 'LSR signage: %s\n' "$URL"

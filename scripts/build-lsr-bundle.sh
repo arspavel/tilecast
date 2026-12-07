@@ -65,6 +65,18 @@ for file in compose.yml env.example install.sh update.sh backup.sh restore.sh; d
 	tr -d '\r' < "$ROOT/deploy/offline/$file" > "$STAGE/$file"
 done
 chmod 755 "$STAGE/install.sh" "$STAGE/update.sh" "$STAGE/backup.sh" "$STAGE/restore.sh"
+# The service that installs updates uploaded in Studio, and the public key it
+# trusts (scripts/lsr-update-key.sh creates the pair).
+mkdir -p "$STAGE/updater"
+for file in install-updater.sh lsr-updater.sh; do
+	tr -d '\r' < "$ROOT/deploy/offline/updater/$file" > "$STAGE/updater/$file"
+	chmod 755 "$STAGE/updater/$file"
+done
+if [ -f "$ROOT/deploy/offline/updater/update-key.pub.pem" ]; then
+	tr -d '\r' < "$ROOT/deploy/offline/updater/update-key.pub.pem" > "$STAGE/updater/update-key.pub.pem"
+else
+	echo "WARNING: no update-key.pub.pem, this bundle cannot enable updates from Studio." >&2
+fi
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 
 echo "==> Players from $PLAYERS"

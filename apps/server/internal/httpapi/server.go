@@ -38,6 +38,7 @@ import (
 	"github.com/tilecast/tilecast/apps/server/internal/settings"
 	"github.com/tilecast/tilecast/apps/server/internal/snapshots"
 	"github.com/tilecast/tilecast/apps/server/internal/span"
+	"github.com/tilecast/tilecast/apps/server/internal/systemupdate"
 	"github.com/tilecast/tilecast/apps/server/internal/updates"
 )
 
@@ -75,6 +76,7 @@ type Dependencies struct {
 	Backups              *backup.Service
 	BackupWorker         *backup.Worker
 	BackupLimits         backup.Limits
+	SystemUpdate         *systemupdate.Manager
 }
 
 type OperationsConfig struct {
@@ -125,6 +127,7 @@ type server struct {
 	backups                       *backup.Service
 	backupWorker                  *backup.Worker
 	backupLimits                  backup.Limits
+	systemUpdate                  *systemupdate.Manager
 	publicURL                     string
 	installLimiter                *rateLimiter
 	accountLimiter                *rateLimiter
@@ -200,6 +203,7 @@ func New(deps Dependencies) *API {
 		backups:              deps.Backups,
 		backupWorker:         deps.BackupWorker,
 		backupLimits:         deps.BackupLimits,
+		systemUpdate:         deps.SystemUpdate,
 	}
 	if s.fleet != nil {
 		// The command path lives on the server, so bulk sending and single

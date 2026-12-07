@@ -43,6 +43,10 @@ type Config struct {
 	// TrustedProxies are the source networks whose X-Forwarded-For header is
 	// believed when deriving the real client IP for rate limiting.
 	TrustedProxies []netip.Prefix
+
+	// Updating from Studio: see package systemupdate.
+	SystemUpdateDir string
+	BundleVersion   string
 }
 
 // NotificationsConfig carries the SMTP relay. These are environment values
@@ -335,6 +339,10 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("parse TILECAST_KEEP_ORIGINALS: %w", err)
 	}
 
+	// Updating the server from Studio: the folder shared with the updater
+	// service on the host (empty when there is none) and the installed bundle.
+	cfg.SystemUpdateDir = os.Getenv("TILECAST_SYSTEM_UPDATE_DIR")
+	cfg.BundleVersion = os.Getenv("TILECAST_BUNDLE_VERSION")
 	cfg.Backup.Root = get("TILECAST_BACKUP_ROOT", "/data/backups")
 	if cfg.Backup.ReservedFreeBytes, err = parsePositiveInt64("TILECAST_BACKUP_RESERVED_FREE_BYTES", "1073741824"); err != nil {
 		return Config{}, err

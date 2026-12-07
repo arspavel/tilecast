@@ -1,0 +1,50 @@
+.system-update__version {
+  margin: 0;
+}
+
+.system-update__package {
+  display: grid;
+  gap: var(--tc-space-2);
+  padding: var(--tc-space-4);
+  border: 1px solid var(--tc-border-default);
+  border-radius: var(--tc-radius-panel);
+  background: var(--tc-bg-surface);
+}
+
+.system-update__package ul {
+  margin: 0;
+  padding-left: var(--tc-space-5);
+}
+
+.system-update__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tc-space-2);
+}
+
+.system-update__progress {
+  display: grid;
+  gap: var(--tc-space-1);
+}
+
+.system-update__progress progress {
+  width: 100%;
+}
+
+.system-update__log pre {
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+
+.system-update .notice {
+  display: grid;
+  justify-items: start;
+  gap: var(--tc-space-2);
+}
+
+.system-update .notice p {
+  margin: 0;
+}
