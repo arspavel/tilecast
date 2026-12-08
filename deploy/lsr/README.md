@@ -42,7 +42,8 @@ sudo ./deploy/lsr/install.sh
 Любым из способов:
 
 - из Studio: **Настройки → Система → Обновление системы**, файл
-  `lsr-signage-<версия>.lsrupdate` из раздела Releases;
+  `lsr-signage-<версия>.lsrupdate` — из раздела Releases или от того, кто
+  выпускает версию;
 - из репозитория:
 
   ```bash
@@ -55,9 +56,10 @@ sudo ./deploy/lsr/install.sh
 
 ## Сервер без интернета
 
-Скачайте на другом компьютере архив `lsr-signage-<версия>.tar.gz` из раздела
+Возьмите архив комплекта `lsr-signage-<версия>.tar.gz` — из раздела
 [Releases](https://github.com/arspavel/tilecast/releases) (выпуски
-«LSR signage …»), перенесите на сервер и выполните:
+«LSR signage …») или у того, кто выпускает версию, — перенесите на сервер и
+выполните:
 
 ```bash
 tar -xzf lsr-signage-<версия>.tar.gz
