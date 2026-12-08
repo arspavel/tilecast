@@ -299,7 +299,11 @@ export function OperationsDashboard() {
           <StripTile
             to="/settings/system"
             label="Сервер"
-            value={system.data ? `v${system.data.tilecastVersion}` : "…"}
+            value={
+              system.data
+                ? `v${system.data.bundleVersion || system.data.tilecastVersion}`
+                : "…"
+            }
             detail={serverDetail(
               system.data,
               backups.data?.lastSuccessful?.createdAt,

@@ -142,6 +142,14 @@ func New(dir, currentVersion string) *Manager {
 	return &Manager{dir: dir, version: currentVersion, now: time.Now}
 }
 
+// Version is the bundle this server was installed from, or "" outside a bundle.
+func (m *Manager) Version() string {
+	if m == nil {
+		return ""
+	}
+	return m.version
+}
+
 func (m *Manager) inbox(name string) string  { return filepath.Join(m.dir, "inbox", name) }
 func (m *Manager) status(name string) string { return filepath.Join(m.dir, "status", name) }
 

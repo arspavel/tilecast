@@ -967,6 +967,8 @@ export type NetworkMode = {
 
 export type SystemStatus = {
   tilecastVersion: string;
+  /** Version of the installed bundle; empty outside one. */
+  bundleVersion?: string;
   buildCommit: string;
   buildDate: string;
   uptimeSeconds: number;

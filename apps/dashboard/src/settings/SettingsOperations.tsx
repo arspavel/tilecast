@@ -115,7 +115,9 @@ export function SystemPanel({ canManage }: { canManage: boolean }) {
           <dl className="system-settings-grid">
             <Item
               label="LSR signage"
-              value={`${s.tilecastVersion} · ${s.buildCommit}`}
+              value={
+                s.bundleVersion || `${s.tilecastVersion} · ${s.buildCommit}`
+              }
             />
             <Item label="Uptime" value={formatDuration(s.uptimeSeconds)} />
             <Item

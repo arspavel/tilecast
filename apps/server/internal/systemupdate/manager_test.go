@@ -206,6 +206,16 @@ func TestUnavailableWithoutTheHostService(t *testing.T) {
 	}
 }
 
+func TestVersion(t *testing.T) {
+	if got := New("", "1.1.0").Version(); got != "1.1.0" {
+		t.Fatalf("Version() = %q", got)
+	}
+	var none *Manager
+	if got := none.Version(); got != "" {
+		t.Fatalf("nil Version() = %q", got)
+	}
+}
+
 func TestOlder(t *testing.T) {
 	for _, test := range []struct {
 		candidate, current string
