@@ -18,7 +18,9 @@ fail() { printf 'Ошибка: %s\n' "$1" >&2; exit 1; }
 command -v docker >/dev/null || fail "Docker не установлен. Установите Docker Engine и плагин compose (см. INSTALL.md)."
 docker compose version >/dev/null 2>&1 || fail "Нет плагина docker compose. Установите docker-compose-plugin."
 docker info >/dev/null 2>&1 || fail "Docker недоступен. Запустите службу docker или выполните скрипт через sudo."
-[ -f images/lsr-signage-images.tar.gz ] || fail "Не найден images/lsr-signage-images.tar.gz. Запускайте скрипт из распакованного комплекта."
+# deploy/lsr/install.sh (installation from the repository) has the images in
+# Docker already and sets LSR_IMAGES_LOADED=1.
+[ -f images/lsr-signage-images.tar.gz ] || [ "${LSR_IMAGES_LOADED:-}" = 1 ] || fail "Не найден images/lsr-signage-images.tar.gz. Запускайте скрипт из распакованного комплекта."
 [ -f VERSION ] || fail "Не найден файл VERSION."
 IMAGE_TAG="$(tr -d ' \r\n' < VERSION)"
 
@@ -58,8 +60,10 @@ if ! $FIRST_RUN && docker compose ps --status running --services 2>/dev/null | g
 	./backup.sh
 fi
 
-say "Загрузка образов Docker (это займёт минуту-две)"
-gunzip -c images/lsr-signage-images.tar.gz | docker load
+if [ "${LSR_IMAGES_LOADED:-}" != 1 ]; then
+	say "Загрузка образов Docker (это займёт минуту-две)"
+	gunzip -c images/lsr-signage-images.tar.gz | docker load
+fi
 
 say "Запуск LSR signage ${IMAGE_TAG}"
 docker compose up -d --remove-orphans

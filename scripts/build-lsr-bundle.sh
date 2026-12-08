@@ -40,6 +40,10 @@ while [ $# -gt 0 ]; do
 done
 [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "--version is required (letters, digits, dot, dash)." >&2; exit 1; }
 [ -n "$PLAYERS" ] && [ -d "$PLAYERS" ] || { echo "--players must name a folder." >&2; exit 1; }
+# The installation straight from the repository takes its version from here.
+if [ "$(tr -d ' \r\n' < "$ROOT/deploy/lsr/VERSION" 2>/dev/null)" != "$VERSION" ]; then
+	echo "WARNING: deploy/lsr/VERSION is not $VERSION; update it before releasing." >&2
+fi
 
 NAME="lsr-signage-$VERSION"
 OUTPUT="$ROOT/release-output"

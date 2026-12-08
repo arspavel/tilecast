@@ -1,3 +1,5 @@
 # Scripts run by Linux shells and Git Bash must keep LF line endings.
 scripts/lsr-*.sh text eol=lf
 deploy/offline/**/*.sh text eol=lf
+deploy/lsr/*.sh text eol=lf
+deploy/lsr/VERSION text eol=lf

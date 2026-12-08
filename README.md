@@ -44,6 +44,19 @@
 > происхождении и изменениях приведены в [NOTICE.md](NOTICE.md) и
 > [CHANGELOG.md](CHANGELOG.md).
 
+## LSR signage: установка через Docker
+
+Сразу текущая версия, на чистый сервер:
+
+```bash
+git clone --depth 1 https://github.com/arspavel/tilecast.git
+cd tilecast
+sudo ./deploy/lsr/install.sh
+```
+
+Требования, обновление и установка без интернета —
+[deploy/lsr/README.md](deploy/lsr/README.md).
+
 ## Отличия Tilecast RU
 
 - русская и английская локализация Studio;

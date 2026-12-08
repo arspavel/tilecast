@@ -34,7 +34,9 @@ docker info >/dev/null 2>&1 || fail "Docker недоступен. Запусти
 [ -f "$BUNDLE/VERSION" ] || fail "в комплекте нет файла VERSION."
 TAG="$(tr -d ' \r\n' < "$BUNDLE/VERSION")"
 IMAGES="$BUNDLE/images/lsr-signage-images.tar.gz"
-[ -f "$IMAGES" ] || fail "не найден $IMAGES."
+# deploy/lsr/install.sh (installation from the repository) has the images in
+# Docker already and sets LSR_IMAGES_LOADED=1.
+[ -f "$IMAGES" ] || [ "${LSR_IMAGES_LOADED:-}" = 1 ] || fail "не найден $IMAGES."
 
 if command -v sha256sum >/dev/null && [ -f "$BUNDLE/SHA256SUMS" ]; then
 	say "Проверка целостности комплекта"
@@ -75,8 +77,10 @@ grep -q '^HTTPS_PROXY=' .env || set_env HTTPS_PROXY ""
 grep -q '^HTTP_PROXY=' .env || set_env HTTP_PROXY ""
 grep -q '^NO_PROXY=' .env || set_env NO_PROXY "localhost,127.0.0.1,postgres"
 
-say "Загрузка образов $TAG (минута-две)"
-gunzip -c "$IMAGES" | docker load
+if [ "${LSR_IMAGES_LOADED:-}" != 1 ]; then
+	say "Загрузка образов $TAG (минута-две)"
+	gunzip -c "$IMAGES" | docker load
+fi
 set_env TILECAST_IMAGE_TAG "$TAG"
 docker compose up -d --remove-orphans
 
