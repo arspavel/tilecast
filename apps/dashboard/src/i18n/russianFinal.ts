@@ -67,8 +67,9 @@ export const russianFinal: Record<string, string> = {
   "Backup time": "Время резервного копирования",
   "Backup timezone": "Часовой пояс резервного копирования",
   "Scheduled backups to keep": "Количество хранимых резервных копий",
-  "Maximum scheduled backup age (days)":
-    "Максимальный срок хранения резервной копии (дни)",
+  "Maximum backup age (days)": "Хранить резервные копии не дольше, дней",
+  "Older backups are deleted automatically. The newest one is always kept.":
+    "Копии старше удаляются автоматически. Самая новая копия сохраняется всегда.",
   "Send notifications": "Отправлять уведомления",
   "Email needs TILECAST_SMTP_HOST on the server. Without it, notifications stay off and nothing fails.":
     "Для электронной почты на сервере требуется TILECAST_SMTP_HOST. Без него уведомления останутся выключенными, но ошибок не возникнет.",

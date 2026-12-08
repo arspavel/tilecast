@@ -19,16 +19,16 @@ func TestParseScheduleSettingsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Enabled {
-		t.Fatal("schedule must default to disabled")
+	if !cfg.Enabled {
+		t.Fatal("schedule must default to enabled")
 	}
-	if cfg.Frequency != "daily" || cfg.Hour != 2 || cfg.Minute != 30 {
+	if cfg.Frequency != "weekly" || cfg.Hour != 2 || cfg.Minute != 30 {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 	if cfg.Location.String() != "UTC" {
 		t.Fatalf("expected UTC default, got %s", cfg.Location)
 	}
-	if cfg.RetentionCount != 7 || cfg.RetentionAgeDays != 90 {
+	if cfg.RetentionCount != 7 || cfg.RetentionAgeDays != 30 {
 		t.Fatalf("unexpected retention defaults: %+v", cfg)
 	}
 }

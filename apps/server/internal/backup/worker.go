@@ -100,6 +100,8 @@ func (w *Worker) run(ctx context.Context) {
 	defer ticker.Stop()
 	scheduleTicker := time.NewTicker(30 * time.Second)
 	defer scheduleTicker.Stop()
+	retentionTicker := time.NewTicker(time.Hour)
+	defer retentionTicker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -108,6 +110,8 @@ func (w *Worker) run(ctx context.Context) {
 			w.claimAndRun(ctx)
 		case <-scheduleTicker.C:
 			w.tickSchedule(ctx)
+		case <-retentionTicker.C:
+			w.applyRetention(ctx)
 		}
 	}
 }
@@ -132,6 +136,7 @@ func (w *Worker) startup(ctx context.Context) {
 	if err := w.svc.ReconcileDisk(ctx); err != nil {
 		w.logger.Error("backup catalog reconciliation failed", "error", err)
 	}
+	w.applyRetention(ctx)
 	w.tickSchedule(ctx)
 }
 
@@ -234,9 +239,7 @@ func (w *Worker) runBackup(ctx context.Context, jobID uuid.UUID, trigger string,
 	w.finishJob(ctx, jobID, "succeeded", "", "")
 	w.audit(ctx, requestedBy, "backup.created", "success", result.FileName, map[string]any{"trigger": trigger, "sizeBytes": result.SizeBytes, "kind": string(kind)})
 
-	if trigger == "scheduled" {
-		w.applyRetention(ctx)
-	}
+	w.applyRetention(ctx)
 }
 
 func (w *Worker) runVerify(ctx context.Context, jobID uuid.UUID, archiveID, requestedBy *uuid.UUID) {
@@ -429,6 +432,11 @@ func (w *Worker) tickSchedule(ctx context.Context) {
 		w.logger.Error("read backup schedule settings failed", "error", err)
 		return
 	}
+	// A server that has not been set up yet has nothing to back up.
+	var ready bool
+	if err := w.svc.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM organization_settings)`).Scan(&ready); err != nil || !ready {
+		return
+	}
 	now := time.Now().UTC()
 	if !cfg.Enabled {
 		_, _ = w.svc.db.Exec(ctx, `UPDATE backup_schedule_state SET next_run_at = NULL, updated_at = now() WHERE singleton`)
@@ -484,10 +492,18 @@ func (w *Worker) readScheduleSettings(ctx context.Context) (ScheduleConfig, erro
 	return ParseScheduleSettings(values)
 }
 
-// applyRetention deletes old scheduled backups beyond the configured count
-// or age. The newest complete backup of any kind is always protected, so
-// retention can never remove the last known-good backup.
+// applyRetention deletes expired backups (see expiredArchives). It does
+// nothing while a restore or verification is waiting or running, because it
+// may be about to read an old archive.
 func (w *Worker) applyRetention(ctx context.Context) {
+	job, err := w.svc.CurrentJob(ctx)
+	if err != nil {
+		w.logger.Error("read current job for retention failed", "error", err)
+		return
+	}
+	if job != nil && job.Kind != "backup" {
+		return
+	}
 	cfg, err := w.readScheduleSettings(ctx)
 	if err != nil {
 		w.logger.Error("read retention settings failed", "error", err)
@@ -498,16 +514,7 @@ func (w *Worker) applyRetention(ctx context.Context) {
 		w.logger.Error("list backups for retention failed", "error", err)
 		return
 	}
-	cutoff := time.Now().UTC().AddDate(0, 0, -cfg.RetentionAgeDays)
-	kept := 0
-	for _, archive := range archives {
-		if archive.Kind != KindScheduled || archive.Status != "complete" {
-			continue
-		}
-		kept++
-		if kept <= cfg.RetentionCount && !archive.CreatedAt.Before(cutoff) {
-			continue
-		}
+	for _, archive := range expiredArchives(archives, cfg, time.Now().UTC()) {
 		if _, err := w.svc.Delete(ctx, archive.ID, false); err != nil {
 			if errors.Is(err, ErrLastBackup) {
 				continue

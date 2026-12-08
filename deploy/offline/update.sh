@@ -58,7 +58,8 @@ replace_file() {
 }
 replace_file backup.sh
 replace_file restore.sh
-chmod 755 backup.sh restore.sh 2>/dev/null || true
+replace_file cleanup.sh
+chmod 755 backup.sh restore.sh cleanup.sh 2>/dev/null || true
 
 if docker compose ps --status running --services 2>/dev/null | grep -qx postgres; then
 	say "Резервная копия базы и медиа"

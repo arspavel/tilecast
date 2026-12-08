@@ -22,6 +22,40 @@ skip() {
 
 [ "$(id -u)" = 0 ] || skip "нужны права администратора: sudo $0 $TARGET"
 command -v systemctl >/dev/null && [ -d /run/systemd/system ] || skip "на сервере нет systemd."
+
+# Раз в сутки удаляются старые копии backup.sh и старые комплекты обновлений.
+# Служба запускает свою копию cleanup.sh, а не файл из папки пользователя.
+if [ -f "$SOURCE/../cleanup.sh" ] && [ -f "$TARGET/.env" ]; then
+	CLEAN="${UNIT%-update}-cleanup"
+	install -d -m 755 -o root -g root /usr/local/lib/lsr-signage
+	tr -d '\r' < "$SOURCE/../cleanup.sh" > "/usr/local/lib/lsr-signage/$CLEAN.sh.new"
+	chmod 755 "/usr/local/lib/lsr-signage/$CLEAN.sh.new"
+	mv -f "/usr/local/lib/lsr-signage/$CLEAN.sh.new" "/usr/local/lib/lsr-signage/$CLEAN.sh"
+	cat > "/etc/systemd/system/$CLEAN.service" <<EOF
+[Unit]
+Description=Удаление старых резервных копий LSR signage
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/lsr-signage/$CLEAN.sh "${TARGET//%/%%}"
+EOF
+	cat > "/etc/systemd/system/$CLEAN.timer" <<EOF
+[Unit]
+Description=Ежедневное удаление старых резервных копий LSR signage
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+	systemctl daemon-reload
+	systemctl enable --quiet --now "$CLEAN.timer"
+	printf 'Старые резервные копии удаляются раз в сутки (служба %s).\n' "$CLEAN.timer"
+fi
+
 command -v openssl >/dev/null || skip "не установлен openssl."
 command -v flock >/dev/null || skip "нет программы flock (пакет util-linux)."
 [ -f "$SOURCE/update-key.pub.pem" ] || skip "в комплекте нет ключа проверки обновлений."

@@ -35,11 +35,11 @@ var weekdayNames = map[string]time.Weekday{
 // applied here for missing keys).
 func ParseScheduleSettings(values map[string]any) (ScheduleConfig, error) {
 	cfg := ScheduleConfig{
-		Enabled:          boolSetting(values, "backups.schedule_enabled", false),
-		Frequency:        stringSetting(values, "backups.schedule_frequency", "daily"),
+		Enabled:          boolSetting(values, "backups.schedule_enabled", true),
+		Frequency:        stringSetting(values, "backups.schedule_frequency", "weekly"),
 		Weekday:          time.Sunday,
 		RetentionCount:   intSetting(values, "backups.retention_max_count", 7),
-		RetentionAgeDays: intSetting(values, "backups.retention_max_age_days", 90),
+		RetentionAgeDays: intSetting(values, "backups.retention_max_age_days", 30),
 	}
 	if day, ok := weekdayNames[stringSetting(values, "backups.schedule_day", "sunday")]; ok {
 		cfg.Weekday = day

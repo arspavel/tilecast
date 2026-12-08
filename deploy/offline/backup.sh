@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Saves the LSR signage database and media to backups/<date>/.
 # Media is copied from the tilecast_data volume, so the archive can be large.
+# The archives made in Studio (/data/backups) are not copied again. Copies
+# older than 30 days are then removed by cleanup.sh.
 #
 #   sudo ./backup.sh            database and media
 #   sudo ./backup.sh --db-only  database only
@@ -18,8 +20,10 @@ gunzip -t "$TARGET/database.sql.gz"
 printf 'База данных: %s\n' "$TARGET/database.sql.gz"
 
 if [ "${1:-}" != "--db-only" ]; then
-	docker compose exec -T server tar -C /data -czf - . > "$TARGET/data.tar.gz"
+	docker compose exec -T server tar -C /data --exclude=./backups -czf - . > "$TARGET/data.tar.gz"
 	printf 'Медиафайлы: %s\n' "$TARGET/data.tar.gz"
 fi
 cp .env "$TARGET/env.backup"
 chmod 600 "$TARGET/env.backup"
+# A failure to remove old copies must not fail the backup just made.
+[ ! -f "$DIR/cleanup.sh" ] || bash "$DIR/cleanup.sh" "$DIR" || true

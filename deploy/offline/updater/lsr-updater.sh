@@ -114,8 +114,10 @@ log "Контрольная сумма совпала. Версия $TO (уст�
 
 cd "$INSTALL_DIR" || fail "нет папки установки $INSTALL_DIR."
 # Нужно место под распакованный комплект и резервную копию базы и медиа.
+# Копии из Studio (/data/backups) в копию перед обновлением не входят.
 DATA_KB="$(docker compose exec -T server du -sk /data 2>/dev/null | awk 'NR==1 {print $1}')"
-NEED_KB=$((SIZE_KB * 3 + ${DATA_KB:-0}))
+STUDIO_KB="$(docker compose exec -T server du -sk /data/backups 2>/dev/null | awk 'NR==1 {print $1}')"
+NEED_KB=$((SIZE_KB * 3 + ${DATA_KB:-0} - ${STUDIO_KB:-0}))
 [ "$(free_kb "$INSTALL_DIR")" -gt "$NEED_KB" ] ||
 	fail "не хватает места на диске: нужно около $((NEED_KB / 1024 / 1024 + 1)) ГБ свободных в $INSTALL_DIR."
 DOCKER_ROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)"

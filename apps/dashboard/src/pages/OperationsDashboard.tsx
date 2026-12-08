@@ -51,7 +51,8 @@ const healthTone = {
 const tileLimit = 12;
 const attentionLimit = 8;
 const lowStorageBytes = 2 * 1024 ** 3;
-const staleBackupHours = 48;
+// Backups run weekly, so a copy is stale only when a run was clearly missed.
+const staleBackupHours = 8 * 24;
 
 type Severity = "danger" | "warning" | "info";
 type AttentionItem = {

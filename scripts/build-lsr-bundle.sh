@@ -61,10 +61,10 @@ docker save "tilecast/server:$VERSION" "$POSTGRES_IMAGE" | gzip > "$STAGE/images
 
 # A Windows checkout can have CRLF line endings; Linux shells and .env
 # parsing need LF, so every text file is normalized.
-for file in compose.yml env.example install.sh update.sh backup.sh restore.sh; do
+for file in compose.yml env.example install.sh update.sh backup.sh restore.sh cleanup.sh; do
 	tr -d '\r' < "$ROOT/deploy/offline/$file" > "$STAGE/$file"
 done
-chmod 755 "$STAGE/install.sh" "$STAGE/update.sh" "$STAGE/backup.sh" "$STAGE/restore.sh"
+chmod 755 "$STAGE/install.sh" "$STAGE/update.sh" "$STAGE/backup.sh" "$STAGE/restore.sh" "$STAGE/cleanup.sh"
 # The service that installs updates uploaded in Studio, and the public key it
 # trusts (scripts/lsr-update-key.sh creates the pair).
 mkdir -p "$STAGE/updater"
