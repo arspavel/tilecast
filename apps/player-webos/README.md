@@ -52,6 +52,10 @@ On Windows, `scripts/Install-LgTv.ps1` does these steps (see `docs/lsr/05-televi
 
 On first launch, enter the externally reachable LSR signage server URL and approve the pairing code in Studio. Press the red remote key to clear pairing. Press Back to reopen server setup. Press Up to show or hide the service overlay (see below).
 
+### LG Content Store build
+
+`scripts/Build-LgStorePackage.ps1` builds a separate IPK for the LG Content Store: it adds `store.js` (sets `window.LSR_STORE`, or open the page with `?store=1` in a browser), which turns on the store behaviour required by LG's UX rules. Back returns to the TV Home screen, OK or a pointer click opens a menu (service information, change server, reset pairing, exit), the arrow keys move focus on the setup screen, the red key no longer clears pairing, and a built-in demonstration mode lets a reviewer see the player without a server. Without `store.js` nothing changes. Submission steps and documents are in `docs/lsr/lg-store/` (in Russian).
+
 ## Service overlay
 
 Press Up on the remote to show faint service information in the lower-left corner. Press Up again to hide it; it also hides after 30 seconds. The overlay shows the screen name, server connection, round-trip time to the server, the most recent download speed, the current playlist and item, the next scheduled change, the media held in player memory, and a progress bar while content downloads. The player finds the next change from the cached manifest for the next 48 hours.

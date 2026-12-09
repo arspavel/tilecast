@@ -22,6 +22,10 @@ IP-адрес телевизора. Если не указан, скрипт с�
 .PARAMETER Ipk
 Путь к пакету IPK. По умолчанию — org.tilecast.player.webos_*.ipk рядом со скриптом.
 
+.PARAMETER AppId
+Идентификатор приложения. По умолчанию org.tilecast.player.webos; для пакета магазина
+(Build-LgStorePackage.ps1) укажите его id.
+
 .PARAMETER Action
 Install (по умолчанию) — установить и запустить плеер; Launch — запустить плеер;
 Info — сведения о телевизоре и список приложений; Remove — удалить плеер.
@@ -40,13 +44,13 @@ param(
     [string]$TvIp,
     [string]$Name = 'lsr-tv',
     [string]$Ipk,
+    [string]$AppId = 'org.tilecast.player.webos',
     [ValidateSet('Install', 'Launch', 'Info', 'Remove')]
     [string]$Action = 'Install',
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
-$AppId = 'org.tilecast.player.webos'
 $SshPort = '9922'
 $script:AresExit = 0
 

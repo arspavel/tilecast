@@ -20,6 +20,18 @@
   var READY_TIMEOUT_MS = 30000;
   var RELOAD_AFTER_UNHEALTHY_MS = 5 * 60 * 1000;
   var stage = document.getElementById("stage");
+  // Build for the LG Content Store (docs/lsr/lg-store). The store package adds
+  // store.js, which sets window.LSR_STORE; "?store=1" turns it on in a browser.
+  // It changes only the remote-control behaviour LG requires: Back leaves the
+  // app, OK or a click opens an on-screen menu, and a demo mode needs no server.
+  // Without the flag the player behaves exactly as before.
+  var STORE_BUILD = !!window.LSR_STORE || /[?&]store=1(&|$)/.test(window.location.search || "");
+  var DEMO_SLIDES = [
+    { title: "Информационные экраны", text: "Контент для телевизоров и панелей управляется из одной панели." },
+    { title: "Расписание", text: "Разный контент по дням недели и времени суток." },
+    { title: "Изображения, видео, веб-страницы", text: "Плейлист из нескольких материалов на одном экране." },
+    { title: "Как подключить экран", text: "Введите адрес сервера на экране входа и подтвердите телевизор кодом в панели управления." }
+  ];
   var state = {
     serverUrl: localStorage.getItem(STORE + "serverUrl") || defaultServerUrl(),
     installationId: localStorage.getItem(STORE + "installationId") || "",
@@ -167,7 +179,10 @@
       '<p>Введите публичный адрес LSR signage, доступный с телевизора.</p>' +
       '<form class="server-form" id="server-form"><input id="server-url" type="url" inputmode="url" placeholder="https://tilecast.example.com" value="' + escapeHtml(state.serverUrl) + '"><button type="submit">Подключить</button></form>' +
       (message ? '<p class="error">' + escapeHtml(message) + '</p>' : '') +
+      (STORE_BUILD && !state.credential ? '<p class="hint">Нет сервера? Посмотрите, как выглядит показ.</p><button type="button" class="secondary" id="demo-button">Демонстрационный режим</button>' : '') +
       '</section></div>';
+    var demoButton = document.getElementById("demo-button");
+    if (demoButton) demoButton.addEventListener("click", showDemo);
     var form = document.getElementById("server-form");
     form.addEventListener("submit", function (event) {
       event.preventDefault();
@@ -1354,6 +1369,8 @@
     clearTimeout(state.itemTimer);
     clearTimeout(state.readyTimer);
     clearInterval(state.stallTimer);
+    clearInterval(state.demoTimer);
+    state.demoTimer = null;
     state.itemTimer = null;
     Array.prototype.slice.call(stage.children).forEach(removeElement);
     stage.innerHTML = "";
@@ -2165,7 +2182,144 @@
     showInfo(30);
   }
 
+  // ---- LG Content Store build: Back, menu, demo ------------------------------
+  // LG's UX rules: everything works with the arrow keys, OK and Back (and with
+  // the Magic Remote pointer), a focused control is always visible, and Back
+  // on the entry screen returns to the Home screen.
+
+  var menu = { element: null, confirm: false };
+
+  function exitToHome() {
+    var system = window.webOSSystem || window.PalmSystem;
+    if (system && typeof system.platformBack === "function") return system.platformBack();
+    try { window.close(); } catch (_) { /* Not running on a TV. */ }
+  }
+
+  // Moves focus to the next or previous visible control inside the container.
+  function moveFocus(container, direction) {
+    var controls = Array.prototype.filter.call(container.querySelectorAll("input, button"), function (control) {
+      return !control.disabled && control.getClientRects().length > 0;
+    });
+    if (!controls.length) return;
+    var index = controls.indexOf(document.activeElement);
+    var next = index < 0 ? (direction > 0 ? 0 : controls.length - 1) : (index + direction + controls.length) % controls.length;
+    controls[next].focus();
+  }
+
+  function menuEntries() {
+    if (menu.confirm) {
+      return { title: "Сбросить привязку?", text: "Экран нужно будет привязать заново.", buttons: [["menu", "Отмена"], ["reset-yes", "Сбросить"]] };
+    }
+    var buttons = [];
+    if (state.mode === "demo") {
+      buttons.push(["leave-demo", "Выйти из демонстрации"]);
+    } else {
+      buttons.push(["info", "Служебная информация"]);
+      buttons.push(["server", "Сменить сервер"]);
+      if (state.credential) buttons.push(["reset", "Сбросить привязку"]);
+    }
+    buttons.push(["exit", "Выйти из приложения"]);
+    buttons.push(["close", "Закрыть меню"]);
+    return { title: "LSR signage", text: "", buttons: buttons };
+  }
+
+  function renderMenu() {
+    var entries = menuEntries();
+    menu.element.innerHTML = '<div class="menu-panel"><div class="brand">' + escapeHtml(entries.title) + '</div>' +
+      (entries.text ? '<p>' + escapeHtml(entries.text) + '</p>' : '') +
+      entries.buttons.map(function (button) {
+        return '<button type="button" data-action="' + button[0] + '">' + escapeHtml(button[1]) + '</button>';
+      }).join("") + '</div>';
+    menu.element.querySelector("button").focus();
+  }
+
+  function openMenu() {
+    if (menu.element) return;
+    menu.confirm = false;
+    menu.element = document.createElement("div");
+    menu.element.className = "menu";
+    menu.element.addEventListener("click", function (event) {
+      var target = event.target;
+      while (target && target !== menu.element && target.tagName !== "BUTTON") target = target.parentNode;
+      if (target && target.tagName === "BUTTON") runMenuAction(target.getAttribute("data-action"));
+      else if (event.target === menu.element) closeMenu();
+    });
+    document.body.appendChild(menu.element);
+    renderMenu();
+  }
+
+  function closeMenu() {
+    if (!menu.element) return;
+    if (menu.element.parentNode) menu.element.parentNode.removeChild(menu.element);
+    menu.element = null;
+    menu.confirm = false;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+
+  function runMenuAction(action) {
+    if (action === "reset") { menu.confirm = true; return renderMenu(); }
+    if (action === "menu") { menu.confirm = false; return renderMenu(); }
+    if (action === "exit") return exitToHome();
+    closeMenu();
+    if (action === "info") showInfo(30);
+    else if (action === "server" || action === "leave-demo") showSetup("");
+    else if (action === "reset-yes") {
+      resetEnrollment();
+      showSetup("Привязка удалена. Введите адрес сервера заново.");
+    }
+  }
+
+  // Demo mode: a few built-in slides, no server and no network. It lets anyone
+  // see what the player does without a server of their own.
+  function showDemo() {
+    clearPlayback();
+    state.mode = "demo";
+    stage.innerHTML = '<div class="demo">' + DEMO_SLIDES.map(function (slide, index) {
+      return '<section class="demo-slide demo-' + index + (index === 0 ? ' on' : '') + '"><div class="brand">LSR signage</div><h1>' +
+        escapeHtml(slide.title) + '</h1><p>' + escapeHtml(slide.text) + '</p></section>';
+    }).join("") + '<div class="demo-hint">Демонстрационный режим · OK — меню · Назад — выход</div></div>';
+    var shown = 0;
+    state.demoTimer = setInterval(function () {
+      var slides = stage.querySelectorAll(".demo-slide");
+      if (!slides.length) return;
+      slides[shown].className = slides[shown].className.replace(" on", "");
+      shown = (shown + 1) % slides.length;
+      slides[shown].className += " on";
+    }, 7000);
+  }
+
+  // Returns true when the key was handled here.
+  function storeKey(event) {
+    var code = event.keyCode;
+    var back = code === 461 || code === 27;
+    if (menu.element) {
+      if (code === 38 || code === 40) { moveFocus(menu.element, code === 40 ? 1 : -1); return true; }
+      if (back) { if (menu.confirm) { menu.confirm = false; renderMenu(); } else closeMenu(); return true; }
+      return false; // OK presses the focused button.
+    }
+    if (document.getElementById("server-form")) {
+      if (code === 38 || code === 40) { moveFocus(stage, code === 40 ? 1 : -1); return true; }
+      if (back) { exitToHome(); return true; }
+      return false;
+    }
+    if (back) { if (info.element) hideInfo(); else exitToHome(); return true; }
+    if (code === 13) { openMenu(); return true; }
+    return code === 403; // The red key no longer clears pairing: the menu does.
+  }
+
+  // A click (Magic Remote pointer) opens the menu on any screen except the
+  // server form. A click on a control that the click itself removed from the
+  // page, such as "Демонстрационный режим", must not open it.
+  stage.addEventListener("click", function (event) {
+    if (!STORE_BUILD || menu.element || !stage.contains(event.target)) return;
+    if (!document.getElementById("server-form")) openMenu();
+  });
+
   document.addEventListener("keydown", function (event) {
+    if (STORE_BUILD && storeKey(event)) {
+      event.preventDefault();
+      return;
+    }
     if (event.keyCode === 38 && !document.getElementById("server-form")) {
       toggleInfo();
       event.preventDefault();

@@ -19,9 +19,27 @@ button { background: #14b8a6; color: #06201e; font-weight: 700; }
 .fit-contain { object-fit: contain; }
 .fit-cover { object-fit: cover; }
 .fit-stretch { object-fit: fill; }
-.status { position: absolute; right: 24px; bottom: 20px; z-index: 20; padding: 10px 15px; border-radius: 9px; background: rgba(0,0,0,.62); color: #cbd5e1; font-size: 18px; opacity: 0; transition: opacity .2s; }
+.status { position: absolute; right: 24px; bottom: 20px; z-index: 20; padding: 10px 15px; border-radius: 9px; background: rgba(0,0,0,.62); color: #cbd5e1; font-size: 20px; opacity: 0; transition: opacity .2s; }
 .status.show { opacity: 1; }
 /* Service overlay (remote Up): deliberately faint so it does not distract viewers. */
 .info { position: fixed; left: 36px; bottom: 28px; z-index: 30; max-width: 900px; color: #fff; opacity: .42; font-size: 21px; line-height: 1.45; text-shadow: 1px 1px 3px #000; pointer-events: none; }
 .info-bar { width: 420px; height: 5px; margin-top: 8px; background: rgba(255,255,255,.25); }
 .info-bar span { display: block; height: 100%; background: #fff; }
+/* LG Content Store build only (docs/lsr/lg-store): menu, demo mode, extra controls. */
+.hint { margin-top: 30px; font-size: 24px; }
+button.secondary { margin-top: 12px; background: #1e293b; color: #f8fafc; border-color: #475569; font-weight: 400; }
+button.secondary:focus, .menu button:focus { background: #14b8a6; color: #06201e; }
+.menu { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(2,6,12,.78); }
+.menu-panel { width: min(720px, 80vw); padding: 44px 52px; border-radius: 28px; background: #172330; box-shadow: 0 30px 80px rgba(0,0,0,.5); text-align: left; }
+.menu-panel p { margin: 0 0 14px; }
+.menu button { display: block; width: 100%; margin-top: 16px; text-align: left; background: #1e293b; color: #f8fafc; border-color: #334155; font-weight: 400; }
+.demo { position: absolute; inset: 0; }
+.demo-slide { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 12vw; opacity: 0; transition: opacity .8s; }
+.demo-slide.on { opacity: 1; }
+.demo-slide h1 { font-size: 72px; }
+.demo-slide p { max-width: 1300px; font-size: 36px; }
+.demo-0 { background: linear-gradient(135deg, #0e141b, #134e4a); }
+.demo-1 { background: linear-gradient(135deg, #0e141b, #1e3a5f); }
+.demo-2 { background: linear-gradient(135deg, #0e141b, #3b2f63); }
+.demo-3 { background: linear-gradient(135deg, #0e141b, #4a3b13); }
+.demo-hint { position: absolute; left: 0; right: 0; bottom: 30px; text-align: center; font-size: 22px; color: #cbd5e1; opacity: .85; }
