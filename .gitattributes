@@ -3,3 +3,5 @@ scripts/lsr-*.sh text eol=lf
 deploy/offline/**/*.sh text eol=lf
 deploy/lsr/*.sh text eol=lf
 deploy/lsr/VERSION text eol=lf
+# PowerShell 5.1 scripts for Windows: CRLF and a UTF-8 BOM in the file (Cyrillic text).
+scripts/*.ps1 text eol=crlf

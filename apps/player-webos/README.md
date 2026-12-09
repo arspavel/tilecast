@@ -39,13 +39,16 @@ The package can also be loaded from USB when USB application installation is ena
 
 ## Install on a consumer LG TV
 
-Enable Developer Mode on the TV and register it with the CLI:
+Enable Developer Mode on the TV (Developer Mode app: Dev Mode Status ON, Key Server ON) and register it with the CLI:
 
 ```bash
-ares-setup-device
-ares-install --device tv ./org.tilecast.player.webos_0.1.0_all.ipk
+ares-setup-device --add tv -i "host=<TV IP>" -i "port=9922" -i "username=prisoner"
+ares-novacom --device tv --getkey
+ares-install --device tv ./org.tilecast.player.webos_<version>_all.ipk
 ares-launch --device tv org.tilecast.player.webos
 ```
+
+On Windows, `scripts/Install-LgTv.ps1` does these steps (see `docs/lsr/05-televizory-lg.md`, in Russian). Developer Mode is time limited: when the session ends, the apps installed in it are removed, and a third-party app cannot start itself at power on. The app renders at 1920x1080 because webOS TV does not support UHD resolution for web apps.
 
 On first launch, enter the externally reachable LSR signage server URL and approve the pairing code in Studio. Press the red remote key to clear pairing. Press Back to reopen server setup. Press Up to show or hide the service overlay (see below).
 
