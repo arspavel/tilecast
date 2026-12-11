@@ -46,9 +46,6 @@ const healthTone = {
   disabled: "neutral",
 } as const;
 
-// Thumbnails cost one request per screen, so the wall stops at a size that
-// still reads at a glance; the full list lives on the Screens page.
-const tileLimit = 12;
 const attentionLimit = 8;
 const lowStorageBytes = 2 * 1024 ** 3;
 // Backups run weekly, so a copy is stale only when a run was clearly missed.
@@ -180,8 +177,7 @@ export function OperationsDashboard() {
       (a, b) =>
         healthRank(healthOf(a)) - healthRank(healthOf(b)) ||
         a.name.localeCompare(b.name, "ru"),
-    )
-    .slice(0, tileLimit);
+    );
 
   const refreshing = screens.isFetching || incidents.isFetching;
   const updatedAt = screens.dataUpdatedAt
@@ -408,8 +404,7 @@ export function OperationsDashboard() {
                 </p>
               </div>
               <Link to="/screens">
-                Все экраны
-                {allScreens.length > tileLimit ? ` (${allScreens.length})` : ""}
+                Все экраны ({allScreens.length})
               </Link>
             </header>
             {screens.isLoading ? (
