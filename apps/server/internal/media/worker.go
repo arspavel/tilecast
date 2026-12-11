@@ -209,7 +209,13 @@ func (p *WorkerPool) inspect(ctx context.Context, assetID uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		if ImageNeedsDisplayVariant(info.Width, info.Height, info.Animated) {
+		// Stat the original after inspection so large files at or below 4K
+		// are also converted into a TV-friendly playback copy.
+		fileInfo, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if ImageNeedsPlaybackVariant(info.Width, info.Height, fileInfo.Size(), info.Animated) {
 			_, err = tx.Exec(ctx, `INSERT INTO media_jobs(id,asset_id,kind,status)VALUES($1,$2,'optimize_image','queued') ON CONFLICT DO NOTHING`, uuid.New(), assetID)
 			if err != nil {
 				return err

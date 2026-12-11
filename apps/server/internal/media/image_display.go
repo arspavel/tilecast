@@ -19,6 +19,7 @@ import (
 const (
 	DisplayImageLongSide  = 3840
 	DisplayImageShortSide = 2160
+	DisplayImageMaxBytes  = 8 * 1024 * 1024
 )
 
 // ImageNeedsDisplayVariant reports whether an image is larger than a screen
@@ -29,6 +30,13 @@ func ImageNeedsDisplayVariant(width, height int, animated bool) bool {
 	}
 	maxWidth, maxHeight := displayImageBounds(width, height)
 	return width > maxWidth || height > maxHeight
+}
+
+// ImageNeedsPlaybackVariant also recompresses large still images even when
+// their pixel dimensions fit a panel. A small decoded image can still be an
+// unusually large or hard to decode file for a TV browser.
+func ImageNeedsPlaybackVariant(width, height int, fileSize int64, animated bool) bool {
+	return ImageNeedsDisplayVariant(width, height, animated) || (!animated && fileSize > DisplayImageMaxBytes)
 }
 
 func displayImageBounds(width, height int) (int, int) {
@@ -42,14 +50,15 @@ func displayImageBounds(width, height int) (int, int) {
 func (p *WorkerPool) optimizeImage(ctx context.Context, assetID uuid.UUID) error {
 	var key, mimeType string
 	var width, height int
+	var fileSize int64
 	var animated bool
-	err := p.service.db.QueryRow(ctx, `SELECT v.storage_key,COALESCE(a.detected_mime_type,v.mime_type),COALESCE(a.width,0),COALESCE(a.height,0),COALESCE((a.metadata->>'animated')::boolean,FALSE)
+	err := p.service.db.QueryRow(ctx, `SELECT v.storage_key,COALESCE(a.detected_mime_type,v.mime_type),COALESCE(a.width,0),COALESCE(a.height,0),v.file_size,COALESCE((a.metadata->>'animated')::boolean,FALSE)
 		FROM assets a JOIN asset_variants v ON v.asset_id=a.id AND v.kind='original' AND v.deleted_at IS NULL
-		WHERE a.id=$1 AND a.type='image' AND a.deleted_at IS NULL`, assetID).Scan(&key, &mimeType, &width, &height, &animated)
+		WHERE a.id=$1 AND a.type='image' AND a.deleted_at IS NULL`, assetID).Scan(&key, &mimeType, &width, &height, &fileSize, &animated)
 	if err != nil {
 		return err
 	}
-	if !ImageNeedsDisplayVariant(width, height, animated) {
+	if !ImageNeedsPlaybackVariant(width, height, fileSize, animated) {
 		return nil
 	}
 	source, err := p.service.storage.Path(key)
@@ -60,6 +69,8 @@ func (p *WorkerPool) optimizeImage(ctx context.Context, assetID uuid.UUID) error
 	extension, outputMIME, quality := ".png", "image/png", []string{}
 	if mimeType == "image/jpeg" {
 		extension, outputMIME, quality = ".jpg", "image/jpeg", []string{"-q:v", "2"}
+	} else {
+		quality = []string{"-compression_level", "9"}
 	}
 	variantID := uuid.New()
 	variantKey := VariantKey(assetID, variantID, extension)

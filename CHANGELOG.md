@@ -27,6 +27,8 @@ and the Git history before commit `3a4dea8`.
 
 ### Fixed
 
+- Oversized still images are converted to a high-quality screen-sized playback
+  copy when uploaded; originals remain available in the library.
 - Center the Screens and Content workspaces in the available page area.
 - The Studio tab now has the LSR signage favicon.
 - Overview: show every registered screen tile instead of stopping at 12.
