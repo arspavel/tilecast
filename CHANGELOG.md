@@ -27,6 +27,7 @@ and the Git history before commit `3a4dea8`.
 
 ### Fixed
 
+- The Studio tab now has the LSR signage favicon.
 - Overview: show every registered screen tile instead of stopping at 12.
 - webOS player: video volume was divided by 100, so videos played almost
   silently; video start and end offsets are now applied.
