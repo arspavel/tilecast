@@ -6,6 +6,12 @@
 
 /* Screens ---------------------------------------------------------------- */
 
+/* Keep these fixed-width workspaces centered in the available content area. */
+.screens-page,
+.content-page {
+  margin-inline: auto;
+}
+
 /* The shared input rule is more specific than the original nested-input reset,
    which left a second bordered rectangle inside the search field. */
 #root .screen-search input {
