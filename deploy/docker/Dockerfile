@@ -26,7 +26,7 @@ COPY --from=dashboard /src/apps/dashboard/dist/ internal/web/static/
 COPY apps/player-webos/index.html apps/player-webos/app.js apps/player-webos/styles.css apps/player-webos/icon.png internal/web/static/webos/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tilecast-server ./cmd/tilecast
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates tzdata ffmpeg && addgroup -S tilecast && adduser -S -G tilecast tilecast
 WORKDIR /app
 COPY --from=server /out/tilecast-server /usr/local/bin/tilecast-server
