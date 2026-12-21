@@ -4,7 +4,7 @@ import java.time.Duration
 import java.time.Instant
 
 object AccessibilityPackages {
-    val defaults=setOf("org.tilecast.player","com.android.settings","com.android.packageinstaller","com.google.android.packageinstaller","com.android.permissioncontroller","com.google.android.permissioncontroller","com.android.captiveportallogin","com.google.android.tv.setupwizard")
+    val defaults=setOf("org.tilecast.player","com.android.settings","com.android.systemui","com.android.packageinstaller","com.google.android.packageinstaller","com.android.permissioncontroller","com.google.android.permissioncontroller","com.android.captiveportallogin","com.google.android.tv.setupwizard")
 }
 class AccessibilityReturnPolicy(private val delay:Duration,private val maximumReturns:Int,private val window:Duration,extraExcluded:Set<String> = emptySet()) {
     private val attempts=ArrayDeque<Instant>()

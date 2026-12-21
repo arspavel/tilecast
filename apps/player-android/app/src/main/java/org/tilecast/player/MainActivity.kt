@@ -131,10 +131,11 @@ class MainActivity : ComponentActivity() {
 			if(infoOverlay&&!adminPrompt)org.tilecast.player.ui.PlayerInfoOverlay(model::diagnostics,model::measureLatency)
 		} } }
     }
-    override fun onStart(){super.onStart();livePreview.start();liveStream.start();getSharedPreferences("tilecast-reliability",MODE_PRIVATE).edit().putBoolean("foreground",true).apply();ContextCompat.registerReceiver(this,clockReceiver,IntentFilter().apply{addAction(Intent.ACTION_TIME_CHANGED);addAction(Intent.ACTION_TIMEZONE_CHANGED)},ContextCompat.RECEIVER_NOT_EXPORTED);model.recalculateSchedule();model.refreshUpdatePermission();model.resumeUpdateSchedule();model.playerConfig.value?.let{reliability.applyWindow(this,it,model.activeHours.value)};reliabilityHandler.postDelayed({BootRecovery.markForegroundHealthy(this);model.refreshCommissioning()},5000)}
+    override fun onStart(){super.onStart();livePreview.start();liveStream.start();getSharedPreferences("tilecast-reliability",MODE_PRIVATE).edit().putBoolean("foreground",true).apply();ContextCompat.registerReceiver(this,clockReceiver,IntentFilter().apply{addAction(Intent.ACTION_TIME_CHANGED);addAction(Intent.ACTION_TIMEZONE_CHANGED)},ContextCompat.RECEIVER_NOT_EXPORTED);model.recalculateSchedule();model.refreshUpdatePermission();model.resumeUpdateSchedule();model.playerConfig.value?.let{reliability.applyWindow(this,it,model.activeHours.value)}}
     override fun onResume(){
         super.onResume()
         activeInstance=this
+        scheduleBootVerification()
         applyBrightness(
             org.tilecast.player.reliability.AndroidDeviceControl
                 .savedBrightness(this),
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause(){
+        reliabilityHandler.removeCallbacks(verifyBootForeground)
         if(activeInstance===this)activeInstance=null
         super.onPause()
     }
@@ -154,7 +156,31 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStop(){livePreview.stop();liveStream.stop();getSharedPreferences("tilecast-reliability",MODE_PRIVATE).edit().putBoolean("foreground",false).putLong("last-foreground-exit",System.currentTimeMillis()).apply();unregisterReceiver(clockReceiver);super.onStop()}
     override fun onDestroy(){model.onLiveStreamSessionChanged=null;model.onServiceInfoRequested=null;livePreview.close();liveStream.close();super.onDestroy()}
-    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)model.playerConfig.value?.let{reliability.applyWindow(this,it,model.activeHours.value)}}
+    private val verifyBootForeground = Runnable {
+        if (activeInstance === this && hasWindowFocus()) {
+            BootRecovery.markForegroundHealthy(this, intent)
+            model.refreshCommissioning()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        scheduleBootVerification()
+    }
+
+    private fun scheduleBootVerification() {
+        reliabilityHandler.removeCallbacks(verifyBootForeground)
+        if (activeInstance === this && hasWindowFocus()) {
+            reliabilityHandler.postDelayed(verifyBootForeground, 5000)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        scheduleBootVerification()
+        if (hasFocus) model.playerConfig.value?.let { reliability.applyWindow(this, it, model.activeHours.value) }
+    }
     override fun onKeyDown(keyCode:Int,event:KeyEvent?):Boolean {escapeKeys.addLast(keyCode);while(escapeKeys.size>escapeSequence.size)escapeKeys.removeFirst();if(escapeKeys.toList()==escapeSequence){escapeKeys.clear();infoOverlay=false;adminPrompt=true;return true};if(keyCode==KeyEvent.KEYCODE_DPAD_UP&&!adminPrompt){toggleInfoOverlay();return true};return if(keyCode==KeyEvent.KEYCODE_BACK)true else super.onKeyDown(keyCode,event)}
 	/** Remote Up shows faint service information; it hides itself after 30 seconds. */
 	/** Studio opens the overlay for a set time, or closes it with 0 seconds. */

@@ -359,7 +359,7 @@ Safe mode avoids an endless crash loop. It preserves pairing, networking, health
 
 ## Boot recovery
 
-On Android, Player detects normal and locked boot completion. It requests a foreground start and retries after bounded delays.
+On Android, Player requests a foreground start after boot completion when enabled by policy. It retries after bounded delays. If Accessibility Control Assist is enabled, it can also return to the Player from another app after boot or wake. Before retrying, it checks the current foreground app and screen state.
 
 Some firmware blocks background activity starts. Tilecast reports this limitation and does not report a successful recovery.
 

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.SystemClock
 import org.tilecast.player.MainActivity
 import java.time.Instant
+import java.util.UUID
 
 data class BootRecoveryStatus(
     val attemptCount: Int,
@@ -19,6 +20,8 @@ data class BootRecoveryStatus(
 
 object BootRecovery {
     private const val ACTION_RETRY = "org.tilecast.player.BOOT_RECOVERY_RETRY"
+    private const val EXTRA_BOOT_TOKEN = "org.tilecast.player.extra.BOOT_TOKEN"
+    private const val RECOVERY_WINDOW_MILLIS = 20 * 60 * 1000L
     private val delays = longArrayOf(15_000, 60_000, 180_000)
 
     private fun preferences(context: Context) =
@@ -28,22 +31,54 @@ object BootRecovery {
             context
         }).getSharedPreferences("tilecast-boot-recovery", Context.MODE_PRIVATE)
 
+    fun configure(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean("launch-enabled", enabled).apply()
+    }
+
     fun receive(context: Context, action: String?) {
-        val preferences = preferences(context)
-        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
-            preferences.edit().putInt("attempt-count", 0).putBoolean("launch-verified", false).putString("result", "boot_received").putBoolean("pending", true).commit()
-        } else if (action != ACTION_RETRY || !preferences.getBoolean("pending", false)) {
+        val store = preferences(context)
+        if (!store.getBoolean("launch-enabled", true)) return
+        if (action == Intent.ACTION_BOOT_COMPLETED) {
+            store.edit()
+                .putInt("attempt-count", 0)
+                .putBoolean("launch-verified", false)
+                .putString("result", "boot_received")
+                .putString("boot-token", UUID.randomUUID().toString())
+                .putLong("recovery-start", SystemClock.elapsedRealtime())
+                .putBoolean("pending", true)
+                .apply()
+        } else if (action != ACTION_RETRY || !store.getBoolean("pending", false)) {
             return
         }
-        if (preferences.getBoolean("launch-verified", false)) return
-        val attempt = preferences.getInt("attempt-count", 0) + 1
-        val launched =
-            runCatching {
-                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                true
-            }.getOrDefault(false)
-        preferences.edit().putInt("attempt-count", attempt).putLong("last-attempt-at", System.currentTimeMillis()).putString("result", if (launched) "launch_requested" else "foreground_launch_blocked").commit()
-        if (attempt <= delays.size) schedule(context, attempt, delays[attempt - 1]) else preferences.edit().putBoolean("pending", false).putString("result", "retry_limit_reached").commit()
+        val attempt = store.getInt("attempt-count", 0) + 1
+        val intent = recoveryIntent(context) ?: return
+        val requested = runCatching { context.startActivity(intent) }.isSuccess
+        store.edit()
+            .putInt("attempt-count", attempt)
+            .putLong("last-attempt-at", System.currentTimeMillis())
+            .putString("result", if (requested) "launch_requested" else "foreground_launch_blocked")
+            .apply()
+        if (attempt <= delays.size) {
+            schedule(context, attempt, delays[attempt - 1])
+        } else {
+            store.edit().putString("result", "retry_limit_reached").apply()
+        }
+    }
+
+    fun recoveryIntent(context: Context): Intent? {
+        val store = preferences(context)
+        val token = pendingToken(context) ?: return null
+        return Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_BOOT_TOKEN, token)
+    }
+
+    private fun pendingToken(context: Context): String? {
+        val store = preferences(context)
+        if (!store.getBoolean("launch-enabled", true) || !store.getBoolean("pending", false)) return null
+        val started = store.getLong("recovery-start", -1)
+        if (started < 0 || SystemClock.elapsedRealtime() - started !in 0..RECOVERY_WINDOW_MILLIS) return null
+        return store.getString("boot-token", null)
     }
 
     private fun schedule(context: Context, attempt: Int, delay: Long) {
@@ -63,8 +98,19 @@ object BootRecovery {
         alarm.setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delay, 5_000, pending)
     }
 
-    fun markForegroundHealthy(context: Context) {
-        preferences(context).edit().putBoolean("launch-verified", true).putBoolean("pending", false).putString("result", "healthy_foreground").putLong("verified-at", System.currentTimeMillis()).commit()
+    fun markForegroundHealthy(context: Context, intent: Intent) {
+        val token = intent.getStringExtra(EXTRA_BOOT_TOKEN) ?: return
+        if (token != pendingToken(context)) return
+        val store = preferences(context)
+        val verifiedAt = System.currentTimeMillis()
+        store.edit()
+            .putBoolean("launch-verified", true)
+            .putBoolean("pending", false)
+            .remove("boot-token")
+            .putString("result", "healthy_foreground")
+            .apply()
+        context.getSharedPreferences("tilecast-reliability", Context.MODE_PRIVATE)
+            .edit().putLong("last-cold-boot", verifiedAt).apply()
     }
 
     fun status(context: Context): BootRecoveryStatus {
