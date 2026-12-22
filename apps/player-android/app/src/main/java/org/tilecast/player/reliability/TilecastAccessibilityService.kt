@@ -25,6 +25,14 @@ class TilecastAccessibilityService:AccessibilityService(){
     companion object {
         @Volatile private var active:TilecastAccessibilityService?=null
 
+        fun confirmPlayerForeground() {
+            active?.let { service ->
+                service.foregroundPackage = service.packageName
+                service.cancelReturns()
+                service.policy?.confirmForeground()
+            }
+        }
+
         fun requestLock():Boolean=
             active?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)?:false
 
@@ -133,14 +141,20 @@ class TilecastAccessibilityService:AccessibilityService(){
     private fun scheduleReturn() {
         handler.removeCallbacks(returnToPlayer)
         val foreground = foregroundPackage ?: return
-        if (isExcluded(foreground) || autoReturnPaused()) return
+        if (isExcluded(foreground)) return
         exitedAt = Instant.now()
         handler.postDelayed(returnToPlayer, returnDelayMillis())
     }
 
     private fun returnIfAllowed() {
         val foreground = foregroundPackage ?: return
-        if (!canReturn() || autoReturnPaused() || isExcluded(foreground)) return
+        if (!canReturn() || isExcluded(foreground) || !autoReturnEnabled()) return
+        val pausedUntil = returnPausedUntilMillis()
+        val nowMillis = System.currentTimeMillis()
+        if (pausedUntil > nowMillis) {
+            if (pausedUntil != Long.MAX_VALUE) handler.postDelayed(returnToPlayer, pausedUntil - nowMillis)
+            return
+        }
         val delayMillis = returnDelayMillis()
         val maximum = store.getInt("maximum-returns", 3).coerceIn(1, 20)
         val window = store.getInt("return-window", 10).coerceIn(1, 120)
@@ -159,6 +173,7 @@ class TilecastAccessibilityService:AccessibilityService(){
         }
         if (!currentPolicy.shouldReturn(foreground, exitedAt, now, false)) {
             store.edit().putString("accessibility-return-state", "loop_prevented").apply()
+            scheduleRetry(currentPolicy, now, delayMillis)
             return
         }
         currentPolicy.recordAttempt(now)
@@ -168,9 +183,12 @@ class TilecastAccessibilityService:AccessibilityService(){
         launchPlayer()
         // A blocked launch may not produce a new window event. Retry with a
         // bounded delay, but cancel as soon as the foreground package changes.
-        if (currentPolicy.attemptsInWindow(now) < maximum) {
-            handler.postDelayed(returnToPlayer, maxOf(delayMillis, 15_000L))
-        }
+        scheduleRetry(currentPolicy, now, delayMillis)
+    }
+
+    private fun scheduleRetry(policy: AccessibilityReturnPolicy, now: Instant, delayMillis: Long) {
+        val untilBudgetResets = Duration.between(now, policy.retryAt(now)).toMillis()
+        handler.postDelayed(returnToPlayer, maxOf(delayMillis, 15_000L, untilBudgetResets))
     }
 
     private fun returnDelayMillis() = store.getInt("return-delay", 10).coerceIn(3, 300) * 1000L
@@ -178,13 +196,20 @@ class TilecastAccessibilityService:AccessibilityService(){
     private fun isExcluded(pkg: String) =
         pkg in AccessibilityPackages.defaults || pkg in store.getStringSet("allowed-packages", emptySet()).orEmpty()
 
-    private fun autoReturnPaused(): Boolean =
-        !store.getBoolean("accessibility-enabled-by-policy", false) ||
-            (!store.getBoolean("inside-active-hours", true) &&
-                store.getLong("active-hours-transition", Long.MAX_VALUE) > System.currentTimeMillis()) ||
-            (store.getBoolean("pause-accessibility-during-admin", true) &&
-                store.getLong("maintenance-until", 0) > System.currentTimeMillis()) ||
-            (store.getBoolean("pause-accessibility-during-updates", true) && store.getBoolean("update-active", false))
+    private fun autoReturnEnabled() =
+        store.getBoolean("accessibility-enabled-by-policy", false) &&
+            !(store.getBoolean("pause-accessibility-during-updates", true) && store.getBoolean("update-active", false))
+
+    private fun returnPausedUntilMillis(): Long {
+        val outsideHoursUntil = if (store.getBoolean("inside-active-hours", true)) 0L
+            else store.getLong("active-hours-transition", Long.MAX_VALUE)
+        val maintenanceUntil = if (store.getBoolean("pause-accessibility-during-admin", true))
+            store.getLong("maintenance-until", 0) else 0L
+        return maxOf(outsideHoursUntil, maintenanceUntil)
+    }
+
+    private fun autoReturnPaused() =
+        !autoReturnEnabled() || returnPausedUntilMillis() > System.currentTimeMillis()
 
     private fun canReturn() =
         getSystemService(PowerManager::class.java).isInteractive &&

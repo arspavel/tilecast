@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume(){
         super.onResume()
         activeInstance=this
-        scheduleBootVerification()
+        scheduleForegroundVerification()
         applyBrightness(
             org.tilecast.player.reliability.AndroidDeviceControl
                 .savedBrightness(this),
@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause(){
-        reliabilityHandler.removeCallbacks(verifyBootForeground)
+        reliabilityHandler.removeCallbacks(verifyPlayerForeground)
         if(activeInstance===this)activeInstance=null
         super.onPause()
     }
@@ -156,8 +156,9 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStop(){livePreview.stop();liveStream.stop();getSharedPreferences("tilecast-reliability",MODE_PRIVATE).edit().putBoolean("foreground",false).putLong("last-foreground-exit",System.currentTimeMillis()).apply();unregisterReceiver(clockReceiver);super.onStop()}
     override fun onDestroy(){model.onLiveStreamSessionChanged=null;model.onServiceInfoRequested=null;livePreview.close();liveStream.close();super.onDestroy()}
-    private val verifyBootForeground = Runnable {
+    private val verifyPlayerForeground = Runnable {
         if (activeInstance === this && hasWindowFocus()) {
+            org.tilecast.player.reliability.TilecastAccessibilityService.confirmPlayerForeground()
             BootRecovery.markForegroundHealthy(this, intent)
             model.refreshCommissioning()
         }
@@ -166,19 +167,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        scheduleBootVerification()
+        scheduleForegroundVerification()
     }
 
-    private fun scheduleBootVerification() {
-        reliabilityHandler.removeCallbacks(verifyBootForeground)
+    private fun scheduleForegroundVerification() {
+        reliabilityHandler.removeCallbacks(verifyPlayerForeground)
         if (activeInstance === this && hasWindowFocus()) {
-            reliabilityHandler.postDelayed(verifyBootForeground, 5000)
+            reliabilityHandler.postDelayed(verifyPlayerForeground, 5000)
         }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        scheduleBootVerification()
+        scheduleForegroundVerification()
         if (hasFocus) model.playerConfig.value?.let { reliability.applyWindow(this, it, model.activeHours.value) }
     }
     override fun onKeyDown(keyCode:Int,event:KeyEvent?):Boolean {escapeKeys.addLast(keyCode);while(escapeKeys.size>escapeSequence.size)escapeKeys.removeFirst();if(escapeKeys.toList()==escapeSequence){escapeKeys.clear();infoOverlay=false;adminPrompt=true;return true};if(keyCode==KeyEvent.KEYCODE_DPAD_UP&&!adminPrompt){toggleInfoOverlay();return true};return if(keyCode==KeyEvent.KEYCODE_BACK)true else super.onKeyDown(keyCode,event)}
